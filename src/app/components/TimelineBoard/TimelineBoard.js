@@ -46,7 +46,9 @@ function getDateRange(tasks) {
     return { startDate: addDays(todayStr, -2), totalDays: 14 };
   }
 
-  // Find the earliest start date and the latest end date across all tasks
+  // Find the earliest start date and the latest end date across all tasks.
+  // String comparison works for YYYY-MM-DD because lexicographic order
+  // matches chronological order (e.g., "2026-01-15" < "2026-02-01").
   let earliest = tasks[0].startDate;
   let latestEnd = addDays(tasks[0].startDate, tasks[0].duration);
 
@@ -56,6 +58,7 @@ function getDateRange(tasks) {
     if (taskEnd > latestEnd) latestEnd = taskEnd;
   }
 
+  // Add padding so tasks don't start/end at the very edge of the grid
   const startDate = addDays(earliest, -PAD_DAYS);
   const endDate = addDays(latestEnd, PAD_DAYS);
   const totalDays = Math.max(daysBetween(startDate, endDate), 14);
@@ -86,9 +89,15 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef(null);
 
-  // Position and width calculated from dates
+  // Keep editValue in sync if the task name changes from outside
+  // (e.g., undo/redo or another component renames it).
+  useEffect(() => { setEditValue(task.name); }, [task.name]);
+
+  // Position and width calculated from dates:
+  // - leftPx: how far from the grid's left edge this bar starts
+  // - widthPx: how wide the bar is (1 day minimum so it's always visible)
   const leftPx = daysBetween(gridStart, task.startDate) * DAY_WIDTH;
-  const widthPx = Math.max(task.duration * DAY_WIDTH, DAY_WIDTH); // minimum 1 day wide
+  const widthPx = Math.max(task.duration * DAY_WIDTH, DAY_WIDTH);
 
   // Focus the input when entering edit mode
   useEffect(() => {
@@ -110,19 +119,27 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
   };
 
   // ── Drag to reschedule (US-06) ──
+  // How it works:
+  // 1. On mousedown, we record the starting X position and the task's original date.
+  // 2. On mousemove, we calculate how many days the mouse has moved.
+  // 3. We only call onUpdate when the day count actually changes (not every pixel),
+  //    which prevents hundreds of unnecessary state updates during a single drag.
+  // 4. On mouseup, we clean up the listeners.
   const handleDragStart = (e) => {
-    // Don't drag if user is editing the name or clicking delete
-    if (isEditing) return;
+    if (isEditing) return; // Don't drag while editing the name
     e.preventDefault();
 
     const startX = e.clientX;
     const originalDate = task.startDate;
+    let lastDeltaDays = 0; // Track the last delta to avoid redundant updates
     setIsDragging(true);
 
     const handleMouseMove = (moveEvent) => {
       const deltaX = moveEvent.clientX - startX;
       const deltaDays = Math.round(deltaX / DAY_WIDTH);
-      if (deltaDays !== 0) {
+      // Only update if the rounded day count changed from last time
+      if (deltaDays !== lastDeltaDays) {
+        lastDeltaDays = deltaDays;
         const newDate = addDays(originalDate, deltaDays);
         onUpdate(task.id, { startDate: newDate });
       }
@@ -139,18 +156,23 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
   };
 
   // ── Resize to change duration (US-07) ──
+  // Same pattern as drag, but changes duration instead of start date.
   const handleResizeStart = (e) => {
     e.preventDefault();
-    e.stopPropagation(); // Don't trigger drag
+    e.stopPropagation(); // Don't trigger the drag handler
 
     const startX = e.clientX;
     const originalDuration = task.duration;
+    let lastDeltaDays = 0; // Track to avoid redundant updates
 
     const handleMouseMove = (moveEvent) => {
       const deltaX = moveEvent.clientX - startX;
       const deltaDays = Math.round(deltaX / DAY_WIDTH);
-      const newDuration = Math.max(originalDuration + deltaDays, 1); // minimum 1 day
-      onUpdate(task.id, { duration: newDuration });
+      if (deltaDays !== lastDeltaDays) {
+        lastDeltaDays = deltaDays;
+        const newDuration = Math.max(originalDuration + deltaDays, 1); // minimum 1 day
+        onUpdate(task.id, { duration: newDuration });
+      }
     };
 
     const handleMouseUp = () => {
@@ -251,22 +273,25 @@ export default function TimelineBoard({ data, onDataChange }) {
   }, [showAddForm]);
 
   // ── Update a single task by its ID (US-06, US-07, US-08) ──
+  // Uses a functional updater (prev => ...) so this callback doesn't depend
+  // on `data`. This means it's created once and never recreated, which
+  // prevents unnecessary re-renders of all TaskBar children.
   const handleUpdateTask = useCallback((taskId, changes) => {
-    onDataChange({
-      ...data,
-      tasks: data.tasks.map(t =>
+    onDataChange(prev => ({
+      ...prev,
+      tasks: prev.tasks.map(t =>
         t.id === taskId ? { ...t, ...changes } : t
       ),
-    });
-  }, [data, onDataChange]);
+    }));
+  }, [onDataChange]);
 
   // ── Delete a task by its ID (US-09) ──
   const handleDeleteTask = useCallback((taskId) => {
-    onDataChange({
-      ...data,
-      tasks: data.tasks.filter(t => t.id !== taskId),
-    });
-  }, [data, onDataChange]);
+    onDataChange(prev => ({
+      ...prev,
+      tasks: prev.tasks.filter(t => t.id !== taskId),
+    }));
+  }, [onDataChange]);
 
   // ── Add a new task (US-05) ──
   const handleAddTask = (e) => {
@@ -365,6 +390,7 @@ export default function TimelineBoard({ data, onDataChange }) {
               className={`${styles.addInput} ${styles.addInputName}`}
               type="text"
               placeholder="Task name"
+              aria-label="Task name"
               value={newTaskName}
               onChange={(e) => setNewTaskName(e.target.value)}
               required
@@ -372,6 +398,7 @@ export default function TimelineBoard({ data, onDataChange }) {
             <input
               className={`${styles.addInput} ${styles.addInputDate}`}
               type="date"
+              aria-label="Start date"
               value={newTaskDate}
               onChange={(e) => setNewTaskDate(e.target.value)}
               required
@@ -382,6 +409,7 @@ export default function TimelineBoard({ data, onDataChange }) {
               min="1"
               max="365"
               placeholder="Days"
+              aria-label="Duration in days"
               value={newTaskDuration}
               onChange={(e) => setNewTaskDuration(e.target.value)}
               required

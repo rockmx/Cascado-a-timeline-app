@@ -32,7 +32,7 @@ export default function EditorPage() {
       <header className={styles.controlPanel}>
         <div className={styles.controlLeft}>
           <button
-            className={styles.backBtn}
+            className={styles.actionBtn}
             onClick={() => router.push('/')}
             aria-label="Back to dashboard"
           >
