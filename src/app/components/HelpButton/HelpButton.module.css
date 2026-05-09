@@ -1,0 +1,25 @@
+.helpBtn {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(47, 129, 247, 0.3);
+  transition: transform var(--transition), box-shadow var(--transition);
+  z-index: 50;
+}
+
+.helpBtn:hover {
+  transform: scale(1.08);
+  box-shadow: 0 6px 24px rgba(47, 129, 247, 0.4);
+}
