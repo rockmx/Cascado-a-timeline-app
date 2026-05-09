@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { timeAgo, TASK_COLORS } from '../../lib/utils';
 import styles from './TimelineCard.module.css';
 
@@ -9,6 +9,13 @@ import styles from './TimelineCard.module.css';
  * US-03: Context menu for rename, duplicate, delete.
  * 
  * Props-down, events-up: receives data and callbacks, owns no global state.
+ *
+ * @param {Object} props
+ * @param {Object} props.timeline - The timeline metadata (id, name, lastEdited, theme, taskCount)
+ * @param {Function} props.onRename - Called with (id, newName) when user renames
+ * @param {Function} props.onDuplicate - Called with (id) when user duplicates
+ * @param {Function} props.onDelete - Called with (id) when user clicks delete
+ * @param {Function} props.onClick - Called with (id) when user clicks the card to open it
  */
 export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete, onClick }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -42,14 +49,19 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     setIsRenaming(false);
   };
 
-  // Mini preview bars (deterministic based on id so they don't re-randomize on re-render)
-  const seed = timeline.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-  const barCount = Math.min(Math.max(timeline.taskCount, 3), 5);
-  const bars = Array.from({ length: barCount }, (_, i) => ({
-    width: `${30 + ((seed * (i + 1) * 7) % 50)}%`,
-    marginLeft: `${((seed * (i + 1) * 3) % 30)}%`,
-    background: TASK_COLORS[i % TASK_COLORS.length],
-  }));
+  // Generate mini preview bars that look like a tiny Gantt chart.
+  // We use the timeline ID as a seed so each card looks unique but stays
+  // consistent across re-renders (no random flicker).
+  // useMemo prevents recalculation unless the ID or task count changes.
+  const bars = useMemo(() => {
+    const seed = timeline.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const barCount = Math.min(Math.max(timeline.taskCount, 3), 5); // Show 3–5 bars
+    return Array.from({ length: barCount }, (_, i) => ({
+      width: `${30 + ((seed * (i + 1) * 7) % 50)}%`,
+      marginLeft: `${((seed * (i + 1) * 3) % 30)}%`,
+      background: TASK_COLORS[i % TASK_COLORS.length],
+    }));
+  }, [timeline.id, timeline.taskCount]);
 
   return (
     <div
