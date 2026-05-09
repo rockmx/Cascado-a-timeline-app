@@ -1,0 +1,402 @@
+'use client';
+
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
+import { today, addDays, getTaskColor, generateId } from '../../lib/utils';
+import styles from './TimelineBoard.module.css';
+
+// ─── Constants ───────────────────────────────────────────────────────
+
+/** Width of each day column in pixels */
+const DAY_WIDTH = 40;
+
+/** How many padding days to show before the first task and after the last */
+const PAD_DAYS = 3;
+
+// ─── Helper Functions ────────────────────────────────────────────────
+
+/**
+ * Calculate the number of days between two date strings.
+ * A positive result means dateB is after dateA.
+ */
+function daysBetween(dateA, dateB) {
+  const a = new Date(dateA);
+  const b = new Date(dateB);
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Format a date string as "Mon 5" or "Tue 12" for the column headers.
+ */
+function formatColumnDate(dateStr) {
+  const d = new Date(dateStr);
+  const day = d.toLocaleDateString('en-US', { weekday: 'short' });
+  return `${day} ${d.getDate()}`;
+}
+
+/**
+ * Calculate the visible date range for the grid.
+ * Shows from (earliest task start - PAD) to (latest task end + PAD),
+ * with a minimum of 14 days so the board never looks too empty.
+ */
+function getDateRange(tasks) {
+  const todayStr = today();
+
+  if (tasks.length === 0) {
+    // No tasks: show 14 days starting from today
+    return { startDate: addDays(todayStr, -2), totalDays: 14 };
+  }
+
+  // Find the earliest start date and the latest end date across all tasks
+  let earliest = tasks[0].startDate;
+  let latestEnd = addDays(tasks[0].startDate, tasks[0].duration);
+
+  for (const task of tasks) {
+    if (task.startDate < earliest) earliest = task.startDate;
+    const taskEnd = addDays(task.startDate, task.duration);
+    if (taskEnd > latestEnd) latestEnd = taskEnd;
+  }
+
+  const startDate = addDays(earliest, -PAD_DAYS);
+  const endDate = addDays(latestEnd, PAD_DAYS);
+  const totalDays = Math.max(daysBetween(startDate, endDate), 14);
+
+  return { startDate, totalDays };
+}
+
+// ─── TaskBar Component ───────────────────────────────────────────────
+
+/**
+ * A single draggable, resizable task bar on the timeline.
+ *
+ * Handles:
+ * - US-06: Drag left/right to reschedule
+ * - US-07: Drag right edge to resize (change duration)
+ * - US-08: Double-click to inline edit the name
+ * - US-09: Click ✕ to delete
+ *
+ * @param {Object} props
+ * @param {Object} props.task - The task data (id, name, startDate, duration, color)
+ * @param {string} props.gridStart - The start date of the visible grid
+ * @param {Function} props.onUpdate - Called with (taskId, changes) to update the task
+ * @param {Function} props.onDelete - Called with (taskId) to delete the task
+ */
+function TaskBar({ task, gridStart, onUpdate, onDelete }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editValue, setEditValue] = useState(task.name);
+  const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef(null);
+
+  // Position and width calculated from dates
+  const leftPx = daysBetween(gridStart, task.startDate) * DAY_WIDTH;
+  const widthPx = Math.max(task.duration * DAY_WIDTH, DAY_WIDTH); // minimum 1 day wide
+
+  // Focus the input when entering edit mode
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
+
+  // ── Submit the rename ──
+  const submitRename = () => {
+    const trimmed = editValue.trim();
+    if (trimmed && trimmed !== task.name) {
+      onUpdate(task.id, { name: trimmed });
+    } else {
+      setEditValue(task.name);
+    }
+    setIsEditing(false);
+  };
+
+  // ── Drag to reschedule (US-06) ──
+  const handleDragStart = (e) => {
+    // Don't drag if user is editing the name or clicking delete
+    if (isEditing) return;
+    e.preventDefault();
+
+    const startX = e.clientX;
+    const originalDate = task.startDate;
+    setIsDragging(true);
+
+    const handleMouseMove = (moveEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      if (deltaDays !== 0) {
+        const newDate = addDays(originalDate, deltaDays);
+        onUpdate(task.id, { startDate: newDate });
+      }
+    };
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  };
+
+  // ── Resize to change duration (US-07) ──
+  const handleResizeStart = (e) => {
+    e.preventDefault();
+    e.stopPropagation(); // Don't trigger drag
+
+    const startX = e.clientX;
+    const originalDuration = task.duration;
+
+    const handleMouseMove = (moveEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      const newDuration = Math.max(originalDuration + deltaDays, 1); // minimum 1 day
+      onUpdate(task.id, { duration: newDuration });
+    };
+
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  };
+
+  return (
+    <div
+      className={`${styles.taskBar} ${isDragging ? styles.taskBarDragging : ''}`}
+      style={{
+        left: `${leftPx}px`,
+        width: `${widthPx}px`,
+        background: task.color,
+      }}
+      onMouseDown={handleDragStart}
+      onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+      title={`${task.name} — ${task.duration} day${task.duration === 1 ? '' : 's'}`}
+    >
+      {/* Task name or edit input (US-08) */}
+      {isEditing ? (
+        <input
+          ref={inputRef}
+          className={styles.taskNameInput}
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onBlur={submitRename}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submitRename();
+            if (e.key === 'Escape') { setEditValue(task.name); setIsEditing(false); }
+          }}
+          onMouseDown={(e) => e.stopPropagation()} // Don't trigger drag
+        />
+      ) : (
+        <span className={styles.taskName}>{task.name}</span>
+      )}
+
+      {/* Delete button (US-09) — only visible on hover */}
+      <button
+        className={styles.deleteBtn}
+        onClick={(e) => { e.stopPropagation(); onDelete(task.id); }}
+        onMouseDown={(e) => e.stopPropagation()}
+        aria-label={`Delete task: ${task.name}`}
+      >
+        ✕
+      </button>
+
+      {/* Resize handle on the right edge (US-07) */}
+      <div
+        className={styles.resizeHandle}
+        onMouseDown={handleResizeStart}
+      />
+    </div>
+  );
+}
+
+// ─── Main TimelineBoard Component ────────────────────────────────────
+
+/**
+ * The Gantt-style timeline board.
+ * Displays a horizontal date grid with task bars that can be
+ * dragged, resized, renamed, and deleted.
+ *
+ * @param {Object} props
+ * @param {Object} props.data - The timeline data ({ tasks: [...] })
+ * @param {Function} props.onDataChange - Called with the updated data object
+ */
+export default function TimelineBoard({ data, onDataChange }) {
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newTaskName, setNewTaskName] = useState('');
+  const [newTaskDate, setNewTaskDate] = useState(today());
+  const [newTaskDuration, setNewTaskDuration] = useState(3);
+  const nameInputRef = useRef(null);
+
+  // Calculate the visible date range based on the tasks
+  const { startDate: gridStart, totalDays } = useMemo(
+    () => getDateRange(data.tasks),
+    [data.tasks]
+  );
+
+  // Generate an array of date strings for the column headers
+  const columns = useMemo(
+    () => Array.from({ length: totalDays }, (_, i) => addDays(gridStart, i)),
+    [gridStart, totalDays]
+  );
+
+  const todayStr = today();
+
+  // Focus the name input when the add form opens
+  useEffect(() => {
+    if (showAddForm && nameInputRef.current) {
+      nameInputRef.current.focus();
+    }
+  }, [showAddForm]);
+
+  // ── Update a single task by its ID (US-06, US-07, US-08) ──
+  const handleUpdateTask = useCallback((taskId, changes) => {
+    onDataChange({
+      ...data,
+      tasks: data.tasks.map(t =>
+        t.id === taskId ? { ...t, ...changes } : t
+      ),
+    });
+  }, [data, onDataChange]);
+
+  // ── Delete a task by its ID (US-09) ──
+  const handleDeleteTask = useCallback((taskId) => {
+    onDataChange({
+      ...data,
+      tasks: data.tasks.filter(t => t.id !== taskId),
+    });
+  }, [data, onDataChange]);
+
+  // ── Add a new task (US-05) ──
+  const handleAddTask = (e) => {
+    e.preventDefault();
+    const trimmedName = newTaskName.trim();
+    if (!trimmedName) return; // Don't allow empty names
+
+    const newTask = {
+      id: generateId(),
+      name: trimmedName,
+      startDate: newTaskDate,
+      duration: Math.max(parseInt(newTaskDuration) || 1, 1), // minimum 1 day
+      color: getTaskColor(data.tasks.length), // auto-pick next color
+      dependsOn: null,
+    };
+
+    onDataChange({
+      ...data,
+      tasks: [...data.tasks, newTask],
+    });
+
+    // Reset the form for the next task
+    setNewTaskName('');
+    setNewTaskDate(today());
+    setNewTaskDuration(3);
+    setShowAddForm(false);
+  };
+
+  // ── Empty state ──
+  if (data.tasks.length === 0 && !showAddForm) {
+    return (
+      <div className={styles.board}>
+        <div className={styles.emptyBoard}>
+          <span className={styles.emptyIcon}>🎯</span>
+          <span className={styles.emptyText}>No tasks yet</span>
+          <span className={styles.emptyHint}>Add your first task to get started</span>
+        </div>
+        <div className={styles.addRow}>
+          <button className={styles.addBtn} onClick={() => setShowAddForm(true)}>
+            + Add Task
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const gridWidth = totalDays * DAY_WIDTH;
+
+  return (
+    <div className={styles.board}>
+      {/* ── Date header row ── */}
+      <div className={styles.dateHeader} style={{ width: `${gridWidth}px` }}>
+        {columns.map((dateStr) => (
+          <div
+            key={dateStr}
+            className={`${styles.dateCell} ${dateStr === todayStr ? styles.dateCellToday : ''}`}
+            style={{ width: `${DAY_WIDTH}px` }}
+          >
+            {formatColumnDate(dateStr)}
+          </div>
+        ))}
+      </div>
+
+      {/* ── Task lanes ── */}
+      <div className={styles.lanes} style={{ width: `${gridWidth}px` }}>
+        {/* Vertical grid lines */}
+        <div className={styles.gridLines}>
+          {columns.map((dateStr) => (
+            <div
+              key={dateStr}
+              className={`${styles.gridLine} ${dateStr === todayStr ? styles.gridLineToday : ''}`}
+              style={{ width: `${DAY_WIDTH}px` }}
+            />
+          ))}
+        </div>
+
+        {/* One row per task */}
+        {data.tasks.map((task) => (
+          <div key={task.id} className={styles.taskRow}>
+            <TaskBar
+              task={task}
+              gridStart={gridStart}
+              onUpdate={handleUpdateTask}
+              onDelete={handleDeleteTask}
+            />
+          </div>
+        ))}
+      </div>
+
+      {/* ── Add task row (US-05) ── */}
+      <div className={styles.addRow}>
+        {showAddForm ? (
+          <form className={styles.addForm} onSubmit={handleAddTask}>
+            <input
+              ref={nameInputRef}
+              className={`${styles.addInput} ${styles.addInputName}`}
+              type="text"
+              placeholder="Task name"
+              value={newTaskName}
+              onChange={(e) => setNewTaskName(e.target.value)}
+              required
+            />
+            <input
+              className={`${styles.addInput} ${styles.addInputDate}`}
+              type="date"
+              value={newTaskDate}
+              onChange={(e) => setNewTaskDate(e.target.value)}
+              required
+            />
+            <input
+              className={`${styles.addInput} ${styles.addInputDuration}`}
+              type="number"
+              min="1"
+              max="365"
+              placeholder="Days"
+              value={newTaskDuration}
+              onChange={(e) => setNewTaskDuration(e.target.value)}
+              required
+            />
+            <button className={styles.addSubmit} type="submit">Add</button>
+            <button className={styles.addCancel} type="button" onClick={() => setShowAddForm(false)}>
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <button className={styles.addBtn} onClick={() => setShowAddForm(true)}>
+            + Add Task
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
