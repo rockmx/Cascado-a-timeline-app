@@ -49,20 +49,66 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     setIsRenaming(false);
   };
 
-  // Generate mini preview bars that look like a tiny Gantt chart.
-  // We use the timeline ID as a seed so each card looks unique but stays
-  // consistent across re-renders (no random flicker).
-  // useMemo prevents recalculation unless the ID or task count changes.
-  const bars = useMemo(() => {
-    if (timeline.taskCount === 0) return [];
-    const seed = timeline.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-    const barCount = Math.min(Math.max(timeline.taskCount, 3), 5); // Show 3–5 bars
-    return Array.from({ length: barCount }, (_, i) => ({
-      width: `${30 + ((seed * (i + 1) * 7) % 50)}%`,
-      marginLeft: `${((seed * (i + 1) * 3) % 30)}%`,
-      background: TASK_COLORS[i % TASK_COLORS.length],
-    }));
+  const [actualTasks, setActualTasks] = useState(() => {
+    if (typeof window === 'undefined' || timeline.taskCount === 0) return [];
+    try {
+      const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
+      if (raw) return JSON.parse(raw).tasks || [];
+    } catch (e) {}
+    return [];
+  });
+
+  // Re-fetch if taskCount changes via props
+  useEffect(() => {
+    if (timeline.taskCount > 0) {
+      try {
+        const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
+        if (raw) setActualTasks(JSON.parse(raw).tasks || []);
+      } catch (e) {}
+    } else {
+      setActualTasks([]);
+    }
   }, [timeline.id, timeline.taskCount]);
+
+  // Generate an exact miniature Gantt chart
+  const bars = useMemo(() => {
+    if (actualTasks.length === 0) return [];
+
+    const tasks = actualTasks.slice(0, 8); // Max 8 bars in preview
+    
+    let minTime = Infinity;
+    let maxTime = -Infinity;
+    
+    tasks.forEach(t => {
+      const start = new Date(t.date).getTime();
+      const end = start + (t.duration * 24 * 60 * 60 * 1000);
+      if (start < minTime) minTime = start;
+      if (end > maxTime) maxTime = end;
+    });
+
+    const totalSpan = maxTime - minTime;
+
+    return tasks.map((t, i) => {
+      const start = new Date(t.date).getTime();
+      let left = 0;
+      let width = 100;
+      
+      if (totalSpan > 0) {
+        left = ((start - minTime) / totalSpan) * 100;
+        const durationMs = t.duration * 24 * 60 * 60 * 1000;
+        width = (durationMs / totalSpan) * 100;
+      }
+
+      width = Math.max(width, 5); // min 5% width so tiny tasks are visible
+      if (left + width > 100) left = 100 - width; // prevent overflow
+
+      return {
+        width: `${width}%`,
+        marginLeft: `${left}%`,
+        background: TASK_COLORS[i % TASK_COLORS.length]
+      };
+    });
+  }, [actualTasks]);
 
   return (
     <div
