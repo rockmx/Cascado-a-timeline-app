@@ -49,66 +49,40 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     setIsRenaming(false);
   };
 
-  const [actualTasks, setActualTasks] = useState(() => {
-    if (typeof window === 'undefined' || timeline.taskCount === 0) return [];
-    try {
-      const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
-      if (raw) return JSON.parse(raw).tasks || [];
-    } catch (e) {}
-    return [];
-  });
+  // Pre-defined visually appealing bar layouts for the abstract preview
+  const ABSTRACT_BARS = useMemo(() => [
+    { w: 40, x: 0 },
+    { w: 65, x: 10 },
+    { w: 35, x: 45 },
+    { w: 55, x: 20 },
+    { w: 80, x: 5 },
+    { w: 45, x: 35 },
+    { w: 50, x: 50 },
+    { w: 70, x: 0 },
+  ], []);
 
-  // Re-fetch if taskCount changes via props
-  useEffect(() => {
-    if (timeline.taskCount > 0) {
-      try {
-        const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
-        if (raw) setActualTasks(JSON.parse(raw).tasks || []);
-      } catch (e) {}
-    } else {
-      setActualTasks([]);
-    }
-  }, [timeline.id, timeline.taskCount]);
-
-  // Generate an exact miniature Gantt chart
+  // Generate an abstract, beautiful representation of timeline density
   const bars = useMemo(() => {
-    if (actualTasks.length === 0) return [];
-
-    const tasks = actualTasks.slice(0, 8); // Max 8 bars in preview
+    if (timeline.taskCount === 0) return [];
     
-    let minTime = Infinity;
-    let maxTime = -Infinity;
+    // Seed from ID so the pattern is stable for a given timeline
+    const seed = timeline.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
     
-    tasks.forEach(t => {
-      const start = new Date(t.date).getTime();
-      const end = start + (t.duration * 24 * 60 * 60 * 1000);
-      if (start < minTime) minTime = start;
-      if (end > maxTime) maxTime = end;
-    });
-
-    const totalSpan = maxTime - minTime;
-
-    return tasks.map((t, i) => {
-      const start = new Date(t.date).getTime();
-      let left = 0;
-      let width = 100;
+    // Show up to 6 lines to represent density without overcrowding
+    const barCount = Math.min(timeline.taskCount, 6); 
+    
+    return Array.from({ length: barCount }, (_, i) => {
+      // Pick a layout deterministically but staggered based on seed and index
+      const layoutIdx = (seed + i * 7) % ABSTRACT_BARS.length;
+      const layout = ABSTRACT_BARS[layoutIdx];
       
-      if (totalSpan > 0) {
-        left = ((start - minTime) / totalSpan) * 100;
-        const durationMs = t.duration * 24 * 60 * 60 * 1000;
-        width = (durationMs / totalSpan) * 100;
-      }
-
-      width = Math.max(width, 5); // min 5% width so tiny tasks are visible
-      if (left + width > 100) left = 100 - width; // prevent overflow
-
       return {
-        width: `${width}%`,
-        marginLeft: `${left}%`,
-        background: TASK_COLORS[i % TASK_COLORS.length]
+        width: `${layout.w}%`,
+        marginLeft: `${layout.x}%`,
+        background: TASK_COLORS[i % TASK_COLORS.length],
       };
     });
-  }, [actualTasks]);
+  }, [timeline.id, timeline.taskCount, ABSTRACT_BARS]);
 
   return (
     <div
