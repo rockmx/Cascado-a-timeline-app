@@ -296,11 +296,18 @@
 
 .addCancel {
   background: none;
-  border: none;
+  border: 1px solid transparent;
   color: var(--text-secondary);
-  padding: 6px 10px;
+  padding: 5px 12px;
+  border-radius: 6px;
   cursor: pointer;
   font-size: 0.82rem;
+  transition: background var(--transition), color var(--transition);
+}
+
+.addCancel:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
 }
 
 /* ── Empty state inside editor ── */
