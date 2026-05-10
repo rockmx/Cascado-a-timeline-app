@@ -54,6 +54,7 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
   // consistent across re-renders (no random flicker).
   // useMemo prevents recalculation unless the ID or task count changes.
   const bars = useMemo(() => {
+    if (timeline.taskCount === 0) return [];
     const seed = timeline.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
     const barCount = Math.min(Math.max(timeline.taskCount, 3), 5); // Show 3–5 bars
     return Array.from({ length: barCount }, (_, i) => ({

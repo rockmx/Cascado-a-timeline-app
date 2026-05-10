@@ -430,25 +430,32 @@ export default function TimelineBoard({ data, onDataChange }) {
               onChange={(e) => setNewTaskName(e.target.value)}
               required
             />
-            <input
-              className={`${styles.addInput} ${styles.addInputDate}`}
-              type="date"
-              aria-label="Start date"
-              value={newTaskDate}
-              onChange={(e) => setNewTaskDate(e.target.value)}
-              required
-            />
-            <input
-              className={`${styles.addInput} ${styles.addInputDuration}`}
-              type="number"
-              min="1"
-              max="365"
-              placeholder="Days"
-              aria-label="Duration in days"
-              value={newTaskDuration}
-              onChange={(e) => setNewTaskDuration(e.target.value)}
-              required
-            />
+            <div className={styles.inputGroup}>
+              <span className={styles.inputLabel}>Start Date:</span>
+              <input
+                className={`${styles.addInput} ${styles.addInputDate}`}
+                type="date"
+                aria-label="Start date"
+                value={newTaskDate}
+                onChange={(e) => setNewTaskDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className={styles.inputGroup}>
+              <span className={styles.inputLabel}>Duration:</span>
+              <input
+                className={`${styles.addInput} ${styles.addInputDuration}`}
+                type="number"
+                min="1"
+                max="365"
+                placeholder="Days"
+                aria-label="Duration in days"
+                value={newTaskDuration}
+                onChange={(e) => setNewTaskDuration(e.target.value)}
+                required
+              />
+              <span className={styles.inputLabelSuffix}>days</span>
+            </div>
             <button className={styles.addSubmit} type="submit">Add</button>
             <button className={styles.addCancel} type="button" onClick={() => setShowAddForm(false)}>
               Cancel

@@ -30,6 +30,29 @@
   font-size: 1.3rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  cursor: pointer;
+  padding: 3px 9px;
+  margin: 0 -9px;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition);
+}
+
+.editorTitle:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.titleInput {
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-family: inherit;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  outline: none;
+  width: 250px;
 }
 
 /* ── Control Panel button (used for all header buttons) ── */

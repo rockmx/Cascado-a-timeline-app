@@ -1,7 +1,8 @@
 'use client';
 
+import { useState, useRef, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useTimelineData } from '../../lib/storage';
+import { useTimelineData, useTimelineIndex } from '../../lib/storage';
 import TimelineBoard from '../../components/TimelineBoard/TimelineBoard';
 import HelpButton from '../../components/HelpButton/HelpButton';
 import styles from './editor.module.css';
@@ -17,8 +18,37 @@ export default function EditorPage() {
   const router = useRouter();
   const id = params.id;
   const { data, setData, loaded } = useTimelineData(id);
+  const { timelines, renameTimeline, loaded: indexLoaded } = useTimelineIndex();
+  
+  const timelineMeta = timelines.find(t => t.id === id);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+  const inputRef = useRef(null);
 
-  if (!loaded) {
+  // Keep rename value in sync
+  useEffect(() => {
+    if (timelineMeta) setRenameValue(timelineMeta.name);
+  }, [timelineMeta]);
+
+  // Focus input when editing starts
+  useEffect(() => {
+    if (isRenaming && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isRenaming]);
+
+  const submitRename = () => {
+    const trimmed = renameValue.trim();
+    if (trimmed && timelineMeta && trimmed !== timelineMeta.name) {
+      renameTimeline(id, trimmed);
+    } else if (timelineMeta) {
+      setRenameValue(timelineMeta.name);
+    }
+    setIsRenaming(false);
+  };
+
+  if (!loaded || !indexLoaded) {
     return (
       <div className={styles.editor}>
         <p style={{ color: 'var(--text-secondary)' }}>Loading timeline...</p>
@@ -38,7 +68,30 @@ export default function EditorPage() {
           >
             ← Back
           </button>
-          <h1 className={styles.editorTitle}>Timeline Editor</h1>
+          {isRenaming ? (
+            <input
+              ref={inputRef}
+              className={styles.titleInput}
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onBlur={submitRename}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submitRename();
+                if (e.key === 'Escape') { 
+                  setRenameValue(timelineMeta?.name || ''); 
+                  setIsRenaming(false); 
+                }
+              }}
+            />
+          ) : (
+            <h1 
+              className={styles.editorTitle} 
+              onClick={() => setIsRenaming(true)}
+              title="Click to rename timeline"
+            >
+              {timelineMeta?.name || 'Untitled Timeline'}
+            </h1>
+          )}
         </div>
         <div className={styles.controlRight}>
           <button className={styles.actionBtn}>Switch Theme</button>

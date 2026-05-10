@@ -101,6 +101,7 @@
 
 .taskBar:hover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  outline: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 .taskBarDragging {
@@ -161,14 +162,33 @@
   right: 0;
   top: 0;
   bottom: 0;
-  width: 8px;
+  width: 10px;
   cursor: ew-resize;
   border-radius: 0 6px 6px 0;
   z-index: 6;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.resizeHandle::after {
+  content: "";
+  height: 12px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.4);
+  border-radius: 1px;
+}
+
+.taskBar:hover .resizeHandle {
+  opacity: 1;
 }
 
 .resizeHandle:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 /* ── Delete button on task bar ── */
@@ -242,6 +262,18 @@
 
 .addInput:focus {
   border-color: var(--accent);
+}
+
+.inputGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inputLabel, .inputLabelSuffix {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
 .addInputName { width: 160px; }

@@ -15,9 +15,14 @@ export default function DashboardPage() {
   const [showChoice, setShowChoice] = useState(false);
 
   const handleCreate = (method) => {
+    if (method === 'ai') {
+      alert('AI Generation is coming in Phase 5!');
+      return;
+    }
+    
+    // We'll create it with a default name, and they can rename it in the editor
     const id = createTimeline('Untitled Timeline');
     if (id) {
-      // TODO: if method === 'ai', open AI modal in editor
       router.push(`/editor/${id}`);
     }
     setShowChoice(false);
@@ -47,7 +52,7 @@ export default function DashboardPage() {
     <div className={styles.dashboard}>
       <div className={styles.header}>
         <div className={styles.logo}>Cascado</div>
-        <div className={styles.tagline}>Beautiful timelines, zero friction.</div>
+        <div className={styles.tagline}>Beautiful timelines, made effortlessly.</div>
       </div>
 
       {/* US-01: Empty state */}
