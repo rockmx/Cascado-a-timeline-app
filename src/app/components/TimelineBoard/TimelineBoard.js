@@ -87,7 +87,9 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(task.name);
   const [isDragging, setIsDragging] = useState(false);
+  const [isExiting, setIsExiting] = useState(false); // For exit animation (US-09)
   const inputRef = useRef(null);
+  const barRef = useRef(null);
 
   // Keep editValue in sync if the task name changes from outside
   // (e.g., undo/redo or another component renames it).
@@ -116,6 +118,28 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
       setEditValue(task.name);
     }
     setIsEditing(false);
+  };
+
+  // ── Delete with exit animation (US-09) ──
+  // Plays a fade-out animation, then calls onDelete after it finishes.
+  const handleDelete = () => {
+    setIsExiting(true);
+    // Wait for the CSS animation to finish (200ms) before actually removing
+    setTimeout(() => onDelete(task.id), 200);
+  };
+
+  // ── Keyboard support (US-09): Delete/Backspace key deletes the task ──
+  const handleKeyDown = (e) => {
+    if (isEditing) return; // Don't intercept keys while editing the name
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      handleDelete();
+    }
+    // Enter key starts editing the name
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      setIsEditing(true);
+    }
   };
 
   // ── Drag to reschedule (US-06) ──
@@ -186,17 +210,22 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
 
   return (
     <div
-      className={`${styles.taskBar} ${isDragging ? styles.taskBarDragging : ''}`}
+      ref={barRef}
+      className={`${styles.taskBar} ${isDragging ? styles.taskBarDragging : ''} ${isExiting ? styles.taskBarExiting : ''}`}
       style={{
         left: `${leftPx}px`,
         width: `${widthPx}px`,
         background: task.color,
       }}
       onMouseDown={handleDragStart}
-      onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+      role="button"
+      aria-label={`Task: ${task.name}, ${task.duration} day${task.duration === 1 ? '' : 's'}. Click name to edit, press Delete to remove.`}
       title={`${task.name} — ${task.duration} day${task.duration === 1 ? '' : 's'}`}
     >
       {/* Task name or edit input (US-08) */}
+      {/* Single-click on the name text starts editing (per PRD) */}
       {isEditing ? (
         <input
           ref={inputRef}
@@ -211,13 +240,19 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
           onMouseDown={(e) => e.stopPropagation()} // Don't trigger drag
         />
       ) : (
-        <span className={styles.taskName}>{task.name}</span>
+        <span
+          className={styles.taskName}
+          onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+          onMouseDown={(e) => e.stopPropagation()} // Don't trigger drag when clicking name
+        >
+          {task.name}
+        </span>
       )}
 
-      {/* Delete button (US-09) — only visible on hover */}
+      {/* Delete button (US-09) — visible on hover, uses exit animation */}
       <button
         className={styles.deleteBtn}
-        onClick={(e) => { e.stopPropagation(); onDelete(task.id); }}
+        onClick={(e) => { e.stopPropagation(); handleDelete(); }}
         onMouseDown={(e) => e.stopPropagation()}
         aria-label={`Delete task: ${task.name}`}
       >
