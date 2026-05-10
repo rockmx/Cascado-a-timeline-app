@@ -4,7 +4,28 @@
   padding: 48px 24px;
 }
 
-.header { margin-bottom: 48px; }
+.header { 
+  margin-bottom: 48px; 
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.themeBtn {
+  background: transparent;
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.themeBtn:hover {
+  background: var(--surface);
+  border-color: var(--accent);
+}
 
 .logo {
   font-size: 1.5rem;

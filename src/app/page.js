@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTimelineIndex } from './lib/storage';
 import EmptyState from './components/EmptyState/EmptyState';
@@ -13,6 +13,21 @@ export default function DashboardPage() {
   const { timelines, loaded, createTimeline, deleteTimeline, renameTimeline, duplicateTimeline } = useTimelineIndex();
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [showChoice, setShowChoice] = useState(false);
+  const [globalTheme, setGlobalTheme] = useState('sleek');
+
+  // Load theme on mount
+  useEffect(() => {
+    const saved = localStorage.getItem('cascado_global_theme') || 'sleek';
+    setGlobalTheme(saved);
+  }, []);
+
+  // Sync theme to document element
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', globalTheme);
+    localStorage.setItem('cascado_global_theme', globalTheme);
+  }, [globalTheme]);
+
+  const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
 
   const handleCreate = (method) => {
     if (method === 'ai') {
@@ -39,8 +54,10 @@ export default function DashboardPage() {
     return (
       <div className={styles.dashboard}>
         <div className={styles.header}>
+        <div>
           <div className={styles.logo}>Cascado</div>
           <div className={styles.tagline}>Loading...</div>
+        </div>
         </div>
       </div>
     );
@@ -51,8 +68,13 @@ export default function DashboardPage() {
   return (
     <div className={styles.dashboard}>
       <div className={styles.header}>
-        <div className={styles.logo}>Cascado</div>
-        <div className={styles.tagline}>Beautiful timelines, made effortlessly.</div>
+        <div>
+          <div className={styles.logo}>Cascado</div>
+          <div className={styles.tagline}>Beautiful timelines, made effortlessly.</div>
+        </div>
+        <button className={styles.themeBtn} onClick={toggleTheme}>
+          Switch Theme
+        </button>
       </div>
 
       {/* US-01: Empty state */}
