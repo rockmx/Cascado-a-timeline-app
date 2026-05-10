@@ -18,7 +18,7 @@ export default function EditorPage() {
   const router = useRouter();
   const id = params.id;
   const { data, setData, loaded } = useTimelineData(id);
-  const { timelines, renameTimeline, loaded: indexLoaded } = useTimelineIndex();
+  const { timelines, renameTimeline, updateMeta, loaded: indexLoaded } = useTimelineIndex();
   
   const timelineMeta = timelines.find(t => t.id === id);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -46,6 +46,22 @@ export default function EditorPage() {
       setRenameValue(timelineMeta.name);
     }
     setIsRenaming(false);
+  };
+
+  const theme = timelineMeta?.theme || 'sleek';
+
+  // Sync theme to document element so global CSS variables take effect
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    return () => {
+      // Cleanup when leaving editor (optional, but good practice so dashboard resets or we handle it there)
+      document.documentElement.removeAttribute('data-theme');
+    };
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const newTheme = theme === 'sleek' ? 'poppy' : 'sleek';
+    updateMeta(id, { theme: newTheme });
   };
 
   if (!loaded || !indexLoaded) {
@@ -94,7 +110,9 @@ export default function EditorPage() {
           )}
         </div>
         <div className={styles.controlRight}>
-          <button className={styles.actionBtn}>Switch Theme</button>
+          <button className={styles.actionBtn} onClick={toggleTheme}>
+            Switch Theme
+          </button>
           <button className={`${styles.actionBtn} ${styles.primaryBtn}`}>
             📷 Snapshot
           </button>
