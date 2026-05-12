@@ -87,6 +87,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
   const [editValue, setEditValue] = useState(task.name);
   const [isDragging, setIsDragging] = useState(false);
   const [isExiting, setIsExiting] = useState(false); // For exit animation (US-09)
+  const [dragPreview, setDragPreview] = useState(null); // Local state during drag to prevent grid jumping
   const inputRef = useRef(null);
   const barRef = useRef(null);
 
@@ -95,10 +96,12 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
   useEffect(() => { setEditValue(task.name); }, [task.name]);
 
   // Position and width calculated from dates:
-  // - leftPx: how far from the grid's left edge this bar starts
-  // - widthPx: how wide the bar is (1 day minimum so it's always visible)
-  const leftPx = daysBetween(gridStart, task.startDate) * DAY_WIDTH;
-  const widthPx = Math.max(task.duration * DAY_WIDTH, DAY_WIDTH);
+  // We use dragPreview if the user is currently dragging, otherwise the saved task data.
+  const displayStart = dragPreview ? dragPreview.startDate : task.startDate;
+  const displayDuration = dragPreview ? dragPreview.duration : task.duration;
+
+  const leftPx = daysBetween(gridStart, displayStart) * DAY_WIDTH;
+  const widthPx = Math.max(displayDuration * DAY_WIDTH, DAY_WIDTH);
 
   // Focus the input when entering edit mode
   useEffect(() => {
@@ -174,16 +177,22 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
         // Calculate the new date by adding the delta days to the original start date
         const newDate = addDays(originalDate, deltaDays);
         
-        // Send the update up to the main board to save it
-        onUpdate(task.id, { startDate: newDate });
+        // Update local preview state instead of sending to main board immediately
+        setDragPreview({ startDate: newDate, duration: task.duration });
       }
     };
 
-    // When the mouse is released, stop dragging and clean up event listeners
+    // When the mouse is released, apply the final change to the main board
     const handleMouseUp = () => {
       setIsDragging(false);
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
+      
+      // If the task was actually moved, commit the final change
+      if (lastDeltaDays !== 0) {
+        onUpdate(task.id, { startDate: addDays(originalDate, lastDeltaDays) });
+      }
+      setDragPreview(null);
     };
 
     // Attach listeners to the whole document so dragging doesn't break if the mouse leaves the task bar
@@ -209,13 +218,19 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
         lastDeltaDays = deltaDays;
         // Calculate new duration, but prevent tasks from becoming 0 or negative days long
         const newDuration = Math.max(originalDuration + deltaDays, 1);
-        onUpdate(task.id, { duration: newDuration });
+        setDragPreview({ startDate: task.startDate, duration: newDuration });
       }
     };
 
     const handleMouseUp = () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
+      
+      if (lastDeltaDays !== 0) {
+        const finalDuration = Math.max(originalDuration + lastDeltaDays, 1);
+        onUpdate(task.id, { duration: finalDuration });
+      }
+      setDragPreview(null);
     };
 
     document.addEventListener('mousemove', handleMouseMove);
@@ -247,13 +262,22 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
         const newDuration = originalDuration - safeDelta;
         const newStart = addDays(originalStartDate, safeDelta);
         
-        onUpdate(task.id, { duration: newDuration, startDate: newStart });
+        setDragPreview({ startDate: newStart, duration: newDuration });
       }
     };
 
     const handleMouseUp = () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
+      
+      if (lastDeltaDays !== 0) {
+        const safeDelta = Math.min(lastDeltaDays, originalDuration - 1);
+        onUpdate(task.id, { 
+          duration: originalDuration - safeDelta, 
+          startDate: addDays(originalStartDate, safeDelta) 
+        });
+      }
+      setDragPreview(null);
     };
 
     document.addEventListener('mousemove', handleMouseMove);
