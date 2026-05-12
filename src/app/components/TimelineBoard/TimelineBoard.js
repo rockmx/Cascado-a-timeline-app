@@ -35,32 +35,38 @@ function formatColumnDate(dateStr) {
 
 /**
  * Calculate the visible date range for the grid.
- * Shows from (earliest task start - PAD) to (latest task end + PAD),
- * with a minimum of 14 days so the board never looks too empty.
+ * We want the grid to show all tasks, but also provide a little "padding"
+ * before the first task and after the last task so it doesn't look cramped.
+ * 
+ * @param {Array} tasks - List of task objects
+ * @returns {Object} { startDate: DateString, totalDays: Number }
  */
 function getDateRange(tasks) {
   const todayStr = today();
 
+  // Edge case: If there are no tasks, just show a blank 14-day grid starting recently.
   if (tasks.length === 0) {
-    // No tasks: show 14 days starting from today
     return { startDate: addDays(todayStr, -2), totalDays: 14 };
   }
 
-  // Find the earliest start date and the latest end date across all tasks.
-  // String comparison works for YYYY-MM-DD because lexicographic order
-  // matches chronological order (e.g., "2026-01-15" < "2026-02-01").
-  let earliest = tasks[0].startDate;
-  let latestEnd = addDays(tasks[0].startDate, tasks[0].duration);
+  // To find the boundaries, we use JavaScript's ability to natively sort 
+  // YYYY-MM-DD string formats chronologically.
+  // E.g., "2026-01-05" is naturally "less than" "2026-02-10".
+  
+  // Create an array of just the start dates, sort it, and pick the first one (earliest)
+  const startDates = tasks.map(t => t.startDate).sort();
+  const earliest = startDates[0];
 
-  for (const task of tasks) {
-    if (task.startDate < earliest) earliest = task.startDate;
-    const taskEnd = addDays(task.startDate, task.duration);
-    if (taskEnd > latestEnd) latestEnd = taskEnd;
-  }
+  // Calculate the absolute end date for every task (start + duration), sort, pick the last (latest)
+  const endDates = tasks.map(t => addDays(t.startDate, t.duration)).sort();
+  const latestEnd = endDates[endDates.length - 1];
 
-  // Add padding so tasks don't start/end at the very edge of the grid
+  // Add padding days so tasks don't start/end exactly flush with the grid boundaries
   const startDate = addDays(earliest, -PAD_DAYS);
   const endDate = addDays(latestEnd, PAD_DAYS);
+  
+  // Calculate total days between start and end. 
+  // We enforce a minimum of 14 days so the board never looks tiny.
   const totalDays = Math.max(daysBetween(startDate, endDate), 14);
 
   return { startDate, totalDays };
@@ -143,58 +149,73 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
   };
 
   // ── Drag to reschedule (US-06) ──
-  // How it works:
-  // 1. On mousedown, we record the starting X position and the task's original date.
-  // 2. On mousemove, we calculate how many days the mouse has moved.
-  // 3. We only call onUpdate when the day count actually changes (not every pixel),
-  //    which prevents hundreds of unnecessary state updates during a single drag.
-  // 4. On mouseup, we clean up the listeners.
+  // This function allows a user to click and drag a task left or right to change its date.
   const handleDragStart = (e) => {
-    if (isEditing) return; // Don't drag while editing the name
-    e.preventDefault();
+    if (isEditing) return; // Prevent dragging if the user is currently typing a new name
+    e.preventDefault();    // Prevent text highlighting while dragging
 
+    // 1. Record the exact pixel where the mouse clicked down
     const startX = e.clientX;
+    // 2. Record the original date of the task before the drag started
     const originalDate = task.startDate;
-    let lastDeltaDays = 0; // Track the last delta to avoid redundant updates
-    setIsDragging(true);
+    // 3. Keep track of how many "days" the mouse has moved.
+    //    We do this so we only trigger a React state update when a full day boundary is crossed.
+    let lastDeltaDays = 0; 
+    
+    setIsDragging(true); // Triggers CSS classes (e.g., shadow, cursor change)
 
+    // This runs every time the mouse moves even 1 pixel
     const handleMouseMove = (moveEvent) => {
+      // Calculate total pixels moved from original click
       const deltaX = moveEvent.clientX - startX;
+      
+      // Convert pixels to days (e.g. if we moved 80px and DAY_WIDTH is 40px, that's 2 days)
+      // Math.round ensures it snaps smoothly to the nearest day column.
       const deltaDays = Math.round(deltaX / DAY_WIDTH);
-      // Only update if the rounded day count changed from last time
+      
+      // OPTIMIZATION: Only tell React to update the data if the day count ACTUALLY changed.
+      // If we move 1 pixel, deltaDays is still 0. This prevents hundreds of useless re-renders.
       if (deltaDays !== lastDeltaDays) {
         lastDeltaDays = deltaDays;
+        
+        // Calculate the new date by adding the delta days to the original start date
         const newDate = addDays(originalDate, deltaDays);
+        
+        // Send the update up to the main board to save it
         onUpdate(task.id, { startDate: newDate });
       }
     };
 
+    // When the mouse is released, stop dragging and clean up event listeners
     const handleMouseUp = () => {
       setIsDragging(false);
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
 
+    // Attach listeners to the whole document so dragging doesn't break if the mouse leaves the task bar
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
   };
 
   // ── Resize to change duration (US-07) ──
-  // Same pattern as drag, but changes duration instead of start date.
+  // Similar logic to dragging, but we are only dragging the right edge, which changes duration.
   const handleResizeStart = (e) => {
     e.preventDefault();
-    e.stopPropagation(); // Don't trigger the drag handler
+    e.stopPropagation(); // VERY IMPORTANT: Stop the event here so it doesn't trigger handleDragStart on the parent!
 
     const startX = e.clientX;
     const originalDuration = task.duration;
-    let lastDeltaDays = 0; // Track to avoid redundant updates
+    let lastDeltaDays = 0;
 
     const handleMouseMove = (moveEvent) => {
       const deltaX = moveEvent.clientX - startX;
       const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      
       if (deltaDays !== lastDeltaDays) {
         lastDeltaDays = deltaDays;
-        const newDuration = Math.max(originalDuration + deltaDays, 1); // minimum 1 day
+        // Calculate new duration, but prevent tasks from becoming 0 or negative days long
+        const newDuration = Math.max(originalDuration + deltaDays, 1);
         onUpdate(task.id, { duration: newDuration });
       }
     };
@@ -308,13 +329,17 @@ export default function TimelineBoard({ data, onDataChange }) {
   }, [showAddForm]);
 
   // ── Update a single task by its ID (US-06, US-07, US-08) ──
-  // Uses a functional updater (prev => ...) so this callback doesn't depend
-  // on `data`. This means it's created once and never recreated, which
-  // prevents unnecessary re-renders of all TaskBar children.
+  // We use `useCallback` so this function reference stays the same between renders.
+  // This prevents all the <TaskBar /> components from unnecessarily re-rendering 
+  // when unrelated state changes.
   const handleUpdateTask = useCallback((taskId, changes) => {
+    // We use a "Functional State Update" (prev =>) here.
+    // This guarantees we are working with the most recent state data,
+    // and removes the need to put `data` into the useCallback dependency array.
     onDataChange(prev => ({
       ...prev,
       tasks: prev.tasks.map(t =>
+        // If it's the target task, merge the new changes. Otherwise, leave it alone.
         t.id === taskId ? { ...t, ...changes } : t
       ),
     }));

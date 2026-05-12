@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { timeAgo, TASK_COLORS } from '../../lib/utils';
+import { safeGetItem } from '../../lib/storage';
 import styles from './TimelineCard.module.css';
 
 /**
@@ -49,51 +50,70 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     setIsRenaming(false);
   };
 
+  // We need the actual task data to draw the mini Gantt chart.
+  // The Dashboard only provides "metadata" (name, taskCount) via props, 
+  // so we fetch the full task array directly from localStorage.
   const [actualTasks, setActualTasks] = useState(() => {
-    if (typeof window === 'undefined' || timeline.taskCount === 0) return [];
-    try {
-      const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
-      if (raw) return JSON.parse(raw).tasks || [];
-    } catch (e) {}
+    if (timeline.taskCount === 0) return [];
+    
+    // We use safeGetItem to prevent errors during Server-Side Rendering (SSR)
+    const raw = safeGetItem(`cascado_data_${timeline.id}`);
+    if (raw) {
+      try { return JSON.parse(raw).tasks || []; } catch (e) { return []; }
+    }
     return [];
   });
 
-  // Re-fetch if taskCount changes via props
+  // If the taskCount prop changes (e.g., user added a task in the editor and came back),
+  // we re-fetch the data to keep the preview up to date.
   useEffect(() => {
     if (timeline.taskCount > 0) {
-      try {
-        const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
-        if (raw) setActualTasks(JSON.parse(raw).tasks || []);
-      } catch (e) {}
+      const raw = safeGetItem(`cascado_data_${timeline.id}`);
+      if (raw) {
+        try { setActualTasks(JSON.parse(raw).tasks || []); } catch (e) { setActualTasks([]); }
+      }
     } else {
       setActualTasks([]);
     }
   }, [timeline.id, timeline.taskCount]);
 
-  // Concept 1: Windowed Gantt
+  // Concept 1: Windowed Gantt Chart (The "Magnifying Glass")
+  // Instead of trying to squish a 3-year project into a 2-inch card, 
+  // we draw a mathematically exact Gantt chart but strictly limit the view 
+  // to the first 30 days of the project.
   const bars = useMemo(() => {
     if (actualTasks.length === 0) return [];
 
-    const tasks = actualTasks.slice(0, 8); // Max 8 bars in preview
+    // Limit to rendering 8 lines maximum so the card doesn't get completely flooded
+    const tasks = actualTasks.slice(0, 8); 
     
-    // Find absolute min date
+    // Step 1: Find the absolute earliest start date across all tasks
+    // This will be the "0%" left edge of our window.
     let minTime = Infinity;
     tasks.forEach(t => {
       const start = new Date(t.date).getTime();
       if (start < minTime) minTime = start;
     });
 
-    // Fixed window of 30 days (in milliseconds)
+    // Step 2: Define our fixed window span in milliseconds (30 days)
+    // 30 days * 24 hours * 60 minutes * 60 seconds * 1000 ms
     const windowSpan = 30 * 24 * 60 * 60 * 1000;
 
+    // Step 3: Map each task to a CSS percentage layout
     return tasks.map((t, i) => {
       const start = new Date(t.date).getTime();
       const durationMs = t.duration * 24 * 60 * 60 * 1000;
       
+      // Calculate how far from the very beginning this task starts, as a percentage of 30 days.
+      // If it starts on day 15, left = 50%.
       const left = ((start - minTime) / windowSpan) * 100;
+      
+      // Calculate how wide the task is relative to 30 days.
+      // If it's a 30-day task, width = 100%. If it's a 60-day task, width = 200%.
+      // (The CSS `overflow: hidden` on the parent container will gracefully crop anything > 100%)
       let width = (durationMs / windowSpan) * 100;
       
-      // Ensure very short tasks are still visible (min 3% width)
+      // Ensure very short tasks (e.g. 1 day) don't become invisible 1-pixel slivers
       width = Math.max(width, 3);
 
       return {

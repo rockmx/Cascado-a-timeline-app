@@ -8,15 +8,25 @@ const TL_DATA_PREFIX = 'cascado_data_';
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-function safeGetItem(key) {
+/**
+ * Safely read from localStorage.
+ * We must wrap this in a try/catch and check for `window` because 
+ * Next.js does Server-Side Rendering (SSR). During SSR, there is no browser window, 
+ * so calling localStorage directly would crash the app!
+ */
+export function safeGetItem(key) {
   if (typeof window === 'undefined') return null;
   try {
     return localStorage.getItem(key);
   } catch {
-    return null;
+    return null; // Handle cases where localStorage is blocked by user privacy settings
   }
 }
 
+/**
+ * Safely write to localStorage.
+ * Handles SSR checks and catches 'QuotaExceededError' if the user's browser storage is full.
+ */
 function safeSetItem(key, value) {
   // Guard against server-side rendering where window doesn't exist
   if (typeof window === 'undefined') return false;
@@ -50,6 +60,11 @@ function now() {
 
 // ─── Timeline Index Hook (Dashboard) ─────────────────────────────────
 
+/**
+ * The "Index" is a lightweight master list of all timelines.
+ * It ONLY contains metadata (id, name, taskCount, lastEdited) so the Dashboard 
+ * can load quickly without parsing massive arrays of tasks for 50 different timelines.
+ */
 function loadIndex() {
   const raw = safeGetItem(TL_INDEX_KEY);
   return raw ? JSON.parse(raw) : [];
@@ -164,14 +179,15 @@ function saveData(id, data) {
 }
 
 /**
- * Hook to manage the full task data for a single timeline.
- * Used by the Editor screen. Auto-saves on every change.
+ * Hook to manage the full task data for a SINGLE timeline.
+ * Used exclusively by the Editor screen.
  *
- * How it works:
- * 1. On mount, loads the task data for this timeline ID from localStorage.
- * 2. Whenever `data` changes, saves it back to localStorage automatically.
- * 3. If the number of tasks changes, also updates the task count in the
- *    timeline index (so the Dashboard cards show the correct count).
+ * HOW IT WORKS (The Synchronization Flow):
+ * 1. On mount, it loads the heavy task array for THIS specific timeline from localStorage.
+ * 2. Whenever the user drags/resizes a task, the `data` state updates.
+ * 3. The auto-save `useEffect` detects this state change and writes the new `data` to localStorage.
+ * 4. CRITICAL: If the *number* of tasks changed, we must also update the `TimelineIndex` 
+ *    so the Dashboard cards display the correct `taskCount` and `lastEdited` timestamp.
  */
 export function useTimelineData(id) {
   const [data, setData] = useState({ tasks: [] });
