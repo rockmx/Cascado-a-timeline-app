@@ -23,7 +23,37 @@
 .controlRight {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
+}
+
+.zoomControls {
+  display: flex;
+  background: var(--surface-secondary);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--surface-border);
+}
+
+.zoomBtn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.zoomBtnActive {
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.zoomBtn:hover:not(.zoomBtnActive) {
+  color: var(--text-primary);
 }
 
 .editorTitle {

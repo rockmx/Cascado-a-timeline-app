@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import html2canvas from 'html2canvas';
 import { useTimelineData, useTimelineIndex } from '../../lib/storage';
 import TimelineBoard from '../../components/TimelineBoard/TimelineBoard';
 import HelpButton from '../../components/HelpButton/HelpButton';
@@ -24,6 +25,8 @@ export default function EditorPage() {
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const inputRef = useRef(null);
+  const boardRef = useRef(null);
+  const [zoom, setZoom] = useState('days'); // 'days', 'weeks', or 'months'
 
   // Keep rename value in sync
   useEffect(() => {
@@ -63,6 +66,30 @@ export default function EditorPage() {
   }, [globalTheme]);
 
   const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
+
+  const dayWidth = zoom === 'days' ? 40 : zoom === 'weeks' ? 12 : 4;
+
+  const handleSnapshot = async () => {
+    if (!boardRef.current) return;
+    
+    try {
+      // We want to capture the board including the background grid
+      const canvas = await html2canvas(boardRef.current, {
+        backgroundColor: null, // respect transparency
+        scale: 2, // high quality
+        logging: false,
+        useCORS: true
+      });
+      
+      const link = document.createElement('a');
+      link.download = `${timelineMeta?.name || 'timeline'}-snapshot.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch (err) {
+      console.error('Snapshot failed:', err);
+      alert('Snapshot failed. Please try again.');
+    }
+  };
 
   if (!loaded || !indexLoaded) {
     return (
@@ -110,17 +137,42 @@ export default function EditorPage() {
           )}
         </div>
         <div className={styles.controlRight}>
+          <div className={styles.zoomControls}>
+            <button 
+              className={`${styles.zoomBtn} ${zoom === 'days' ? styles.zoomBtnActive : ''}`}
+              onClick={() => setZoom('days')}
+            >
+              Days
+            </button>
+            <button 
+              className={`${styles.zoomBtn} ${zoom === 'weeks' ? styles.zoomBtnActive : ''}`}
+              onClick={() => setZoom('weeks')}
+            >
+              Weeks
+            </button>
+            <button 
+              className={`${styles.zoomBtn} ${zoom === 'months' ? styles.zoomBtnActive : ''}`}
+              onClick={() => setZoom('months')}
+            >
+              Months
+            </button>
+          </div>
           <button className={styles.actionBtn} onClick={toggleTheme}>
             Switch Theme
           </button>
-          <button className={`${styles.actionBtn} ${styles.primaryBtn}`}>
+          <button 
+            className={`${styles.actionBtn} ${styles.primaryBtn}`}
+            onClick={handleSnapshot}
+          >
             📷 Snapshot
           </button>
         </div>
       </header>
 
       {/* ── Timeline Board (US-05 through US-09) ── */}
-      <TimelineBoard data={data} onDataChange={setData} />
+      <div ref={boardRef} className={styles.boardWrapper}>
+        <TimelineBoard data={data} onDataChange={setData} dayWidth={dayWidth} />
+      </div>
 
       {/* ── Help Button (US-27) ── */}
       <HelpButton />

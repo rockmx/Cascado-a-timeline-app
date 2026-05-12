@@ -86,3 +86,13 @@ export function daysBetween(dateA, dateB) {
   const b = new Date(dateB);
   return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
+/**
+ * Check if a YYYY-MM-DD date string is a weekend (Sat or Sun).
+ */
+export function isWeekend(dateStr) {
+  // Use UTC components to avoid timezone shift issues with YYYY-MM-DD strings
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  const dayOfWeek = date.getDay();
+  return dayOfWeek === 0 || dayOfWeek === 6;
+}

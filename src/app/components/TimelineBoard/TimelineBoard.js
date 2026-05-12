@@ -1,14 +1,12 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { today, addDays, getTaskColor, generateId, daysBetween } from '../../lib/utils';
+import { today, addDays, getTaskColor, generateId, daysBetween, isWeekend } from '../../lib/utils';
 import DependencyOverlay from './DependencyOverlay';
 import styles from './TimelineBoard.module.css';
 
 // ─── Constants ───────────────────────────────────────────────────────
-
-/** Width of each day column in pixels */
-const DAY_WIDTH = 40;
+// (DAY_WIDTH is now passed as a prop for zooming support)
 
 /** How many padding days to show before the first task and after the last */
 const PAD_DAYS = 3;
@@ -20,8 +18,17 @@ const PAD_DAYS = 3;
 /**
  * Format a date string as "Mon 5" or "Tue 12" for the column headers.
  */
-function formatColumnDate(dateStr) {
+function formatColumnDate(dateStr, dayWidth) {
   const d = new Date(dateStr);
+  if (dayWidth < 10) {
+    // Months view: Show "Oct '26"
+    return d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+  }
+  if (dayWidth < 25) {
+    // Weeks view: Show "Oct 12"
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  // Days view: Show "Mon 5"
   const day = d.toLocaleDateString('en-US', { weekday: 'short' });
   return `${day} ${d.getDate()}`;
 }
@@ -81,8 +88,9 @@ function getDateRange(tasks) {
  * @param {string} props.gridStart - The start date of the visible grid
  * @param {Function} props.onUpdate - Called with (taskId, changes) to update the task
  * @param {Function} props.onDelete - Called with (taskId) to delete the task
+ * @param {number} props.dayWidth - The current zoom level in pixels per day
  */
-function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMenu }) {
+function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMenu, dayWidth }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(task.name);
   const [isDragging, setIsDragging] = useState(false);
@@ -100,8 +108,8 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
   const displayStart = dragPreview ? dragPreview.startDate : task.startDate;
   const displayDuration = dragPreview ? dragPreview.duration : task.duration;
 
-  const leftPx = daysBetween(gridStart, displayStart) * DAY_WIDTH;
-  const widthPx = Math.max(displayDuration * DAY_WIDTH, DAY_WIDTH);
+  const leftPx = daysBetween(gridStart, displayStart) * dayWidth;
+  const widthPx = Math.max(displayDuration * dayWidth, dayWidth);
 
   // Focus the input when entering edit mode
   useEffect(() => {
@@ -167,7 +175,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
       
       // Convert pixels to days (e.g. if we moved 80px and DAY_WIDTH is 40px, that's 2 days)
       // Math.round ensures it snaps smoothly to the nearest day column.
-      const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      const deltaDays = Math.round(deltaX / dayWidth);
       
       // OPTIMIZATION: Only tell React to update the data if the day count ACTUALLY changed.
       // If we move 1 pixel, deltaDays is still 0. This prevents hundreds of useless re-renders.
@@ -212,7 +220,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
 
     const handleMouseMove = (moveEvent) => {
       const deltaX = moveEvent.clientX - startX;
-      const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      const deltaDays = Math.round(deltaX / dayWidth);
       
       if (deltaDays !== lastDeltaDays) {
         lastDeltaDays = deltaDays;
@@ -250,7 +258,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
 
     const handleMouseMove = (moveEvent) => {
       const deltaX = moveEvent.clientX - startX;
-      const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      const deltaDays = Math.round(deltaX / dayWidth);
       
       if (deltaDays !== lastDeltaDays) {
         lastDeltaDays = deltaDays;
@@ -406,7 +414,12 @@ export default function TimelineBoard({ data, onDataChange }) {
   const getDownstreamTasks = useCallback((taskId, tasksArray, visited = new Set()) => {
     let downstream = [];
     for (const t of tasksArray) {
-      if (t.dependsOn === taskId && !visited.has(t.id)) {
+      // Check if taskId is in the dependencies (handle both string and array for backward compat)
+      const isDependent = Array.isArray(t.dependsOn) 
+        ? t.dependsOn.includes(taskId)
+        : t.dependsOn === taskId;
+
+      if (isDependent && !visited.has(t.id)) {
         visited.add(t.id);
         downstream.push(t);
         // Recursively find the children of this child and add them to the array
@@ -432,18 +445,26 @@ export default function TimelineBoard({ data, onDataChange }) {
       const task = data.tasks.find(t => t.id === taskId);
       if (task) {
         
-        // ── 1. Check Backward Conflict: Did we drag THIS task past its PREDECESSOR? ──
+        // ── 1. Check Backward Conflict: Did we drag THIS task past its PREDECESSORS? ──
         const newDependsOn = changes.dependsOn !== undefined ? changes.dependsOn : task.dependsOn;
-        if (newDependsOn) {
-          const predecessor = data.tasks.find(t => t.id === newDependsOn);
-          if (predecessor) {
-            const predEndDate = addDays(predecessor.startDate, predecessor.duration);
+        const dependsOnArr = Array.isArray(newDependsOn) ? newDependsOn : (newDependsOn ? [newDependsOn] : []);
+        
+        if (dependsOnArr.length > 0) {
+          let maxPredEndDate = '';
+          for (const depId of dependsOnArr) {
+            const predecessor = data.tasks.find(t => t.id === depId);
+            if (predecessor) {
+              const predEndDate = addDays(predecessor.startDate, predecessor.duration);
+              if (!maxPredEndDate || daysBetween(maxPredEndDate, predEndDate) > 0) {
+                maxPredEndDate = predEndDate;
+              }
+            }
+          }
+          
+          if (maxPredEndDate) {
             const thisNewStart = changes.startDate || task.startDate;
-            
-            // If we try to start before the predecessor ends, forcefully clamp the start date!
-            // This creates a "solid wall" effect when dragging left into a predecessor.
-            if (daysBetween(thisNewStart, predEndDate) > 0) {
-              changes.startDate = predEndDate;
+            if (daysBetween(thisNewStart, maxPredEndDate) > 0) {
+              changes.startDate = maxPredEndDate;
             }
           }
         }
@@ -455,7 +476,9 @@ export default function TimelineBoard({ data, onDataChange }) {
         
         // ── 2. Check Forward Conflict: Did we drag THIS task into its DEPENDENTS? ──
         // Find all tasks that DIRECTLY depend on this one.
-        const directDependents = data.tasks.filter(t => t.dependsOn === taskId);
+        const directDependents = data.tasks.filter(t => {
+          return Array.isArray(t.dependsOn) ? t.dependsOn.includes(taskId) : t.dependsOn === taskId;
+        });
         
         // For each dependent, check if our new end date is pushing into their start date.
         // Finish-to-Start means Task B must start on or after Task A ends.
@@ -589,13 +612,21 @@ export default function TimelineBoard({ data, onDataChange }) {
     }
 
     let finalStartDate = newTaskDate;
-    if (newTaskDependency) {
-      const predecessor = data.tasks.find(t => t.id === newTaskDependency);
-      if (predecessor) {
-        const predEndDate = addDays(predecessor.startDate, predecessor.duration);
-        if (daysBetween(finalStartDate, predEndDate) > 0) {
-          finalStartDate = predEndDate; // Force it to start after predecessor ends
+    const depArr = Array.isArray(newTaskDependency) ? newTaskDependency : (newTaskDependency ? [newTaskDependency] : []);
+    
+    if (depArr.length > 0) {
+      let maxPredEndDate = '';
+      for (const depId of depArr) {
+        const predecessor = data.tasks.find(t => t.id === depId);
+        if (predecessor) {
+          const predEndDate = addDays(predecessor.startDate, predecessor.duration);
+          if (!maxPredEndDate || daysBetween(maxPredEndDate, predEndDate) > 0) {
+            maxPredEndDate = predEndDate;
+          }
         }
+      }
+      if (maxPredEndDate && daysBetween(finalStartDate, maxPredEndDate) > 0) {
+        finalStartDate = maxPredEndDate;
       }
     }
 
@@ -605,7 +636,7 @@ export default function TimelineBoard({ data, onDataChange }) {
       startDate: finalStartDate,
       duration: Math.max(parseInt(newTaskDuration) || 1, 1), // minimum 1 day
       color: getTaskColor(data.tasks.length), // auto-pick next color
-      dependsOn: newTaskDependency || null,
+      dependsOn: depArr.length > 0 ? depArr : null,
     };
 
     onDataChange({
@@ -639,19 +670,27 @@ export default function TimelineBoard({ data, onDataChange }) {
     );
   }
 
-  const gridWidth = totalDays * DAY_WIDTH;
+  const gridWidth = totalDays * dayWidth;
 
   return (
     <div className={styles.board}>
       {/* ── Date header row ── */}
       <div className={styles.dateHeader} style={{ width: `${gridWidth}px` }}>
         {columns.map((dateStr) => (
-          <div
             key={dateStr}
-            className={`${styles.dateCell} ${dateStr === todayStr ? styles.dateCellToday : ''}`}
-            style={{ width: `${DAY_WIDTH}px` }}
+            className={`${styles.dateCell} ${dateStr === todayStr ? styles.dateCellToday : ''} ${isWeekend(dateStr) ? styles.dateCellWeekend : ''}`}
+            style={{ width: `${dayWidth}px` }}
           >
-            {formatColumnDate(dateStr)}
+            {/* 
+              Intelligent Labeling based on zoom:
+              - Full: Show every day
+              - Weeks: Show only Monday or first day
+              - Months: Show only 1st of month
+            */}
+            {(dayWidth >= 30 || 
+              (dayWidth >= 10 && new Date(dateStr).getDay() === 1) || 
+              (new Date(dateStr).getDate() === 1)) && 
+              formatColumnDate(dateStr, dayWidth)}
           </div>
         ))}
       </div>
@@ -663,14 +702,14 @@ export default function TimelineBoard({ data, onDataChange }) {
           {columns.map((dateStr) => (
             <div
               key={dateStr}
-              className={`${styles.gridLine} ${dateStr === todayStr ? styles.gridLineToday : ''}`}
-              style={{ width: `${DAY_WIDTH}px` }}
+              className={`${styles.gridLine} ${dateStr === todayStr ? styles.gridLineToday : ''} ${isWeekend(dateStr) ? styles.gridLineWeekend : ''}`}
+              style={{ width: `${dayWidth}px` }}
             />
           ))}
         </div>
 
         {/* ── Dependency Lines Overlay (US-10) ── */}
-        <DependencyOverlay tasks={data.tasks} gridStart={gridStart} />
+        <DependencyOverlay tasks={data.tasks} gridStart={gridStart} dayWidth={dayWidth} />
 
         {/* One row per task */}
         {data.tasks.map((task) => (
@@ -678,6 +717,7 @@ export default function TimelineBoard({ data, onDataChange }) {
             <TaskBar
               task={task}
               gridStart={gridStart}
+              dayWidth={dayWidth}
               onUpdate={handleUpdateTask}
               onDelete={handleDeleteTask}
               onEditClick={() => {
@@ -837,30 +877,48 @@ export default function TimelineBoard({ data, onDataChange }) {
               
               <div className={styles.inputGroupFull}>
                 <label className={styles.inputLabel}>Depends On:</label>
-                <select
-                  className={styles.addInput}
-                  value={editFormState.dependsOn}
-                  onChange={e => {
-                    const depId = e.target.value;
-                    let newStartDate = editFormState.startDate;
-                    if (depId) {
-                      const predecessor = data.tasks.find(t => t.id === depId);
-                      if (predecessor) {
-                        newStartDate = addDays(predecessor.startDate, predecessor.duration);
-                      }
-                    }
-                    setEditFormState({ 
-                      ...editFormState, 
-                      dependsOn: depId,
-                      startDate: newStartDate
-                    });
-                  }}
-                >
-                  <option value="">None</option>
-                  {data.tasks.filter(t => t.id !== editingTask.id).map(t => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-                </select>
+                <div className={styles.dependencyList}>
+                  {data.tasks.filter(t => t.id !== editingTask.id).map(t => {
+                    const currentDeps = Array.isArray(editFormState.dependsOn) ? editFormState.dependsOn : (editFormState.dependsOn ? [editFormState.dependsOn] : []);
+                    const isChecked = currentDeps.includes(t.id);
+                    
+                    return (
+                      <label key={t.id} className={styles.dependencyItem}>
+                        <input 
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            let nextDeps = isChecked 
+                              ? currentDeps.filter(id => id !== t.id)
+                              : [...currentDeps, t.id];
+                            
+                            // Auto-adjust date based on the LATEST predecessor
+                            let newStartDate = editFormState.startDate;
+                            if (nextDeps.length > 0) {
+                              let maxEnd = '';
+                              nextDeps.forEach(id => {
+                                const pred = data.tasks.find(p => p.id === id);
+                                if (pred) {
+                                  const end = addDays(pred.startDate, pred.duration);
+                                  if (!maxEnd || daysBetween(maxEnd, end) > 0) maxEnd = end;
+                                }
+                              });
+                              if (maxEnd && daysBetween(newStartDate, maxEnd) > 0) newStartDate = maxEnd;
+                            }
+                            
+                            setEditFormState({
+                              ...editFormState,
+                              dependsOn: nextDeps.length > 0 ? nextDeps : null,
+                              startDate: newStartDate
+                            });
+                          }}
+                        />
+                        <span>{t.name}</span>
+                      </label>
+                    );
+                  })}
+                  {data.tasks.length <= 1 && <div className={styles.emptyHint}>No other tasks to depend on.</div>}
+                </div>
               </div>
 
               <div className={styles.inputGroupFull}>

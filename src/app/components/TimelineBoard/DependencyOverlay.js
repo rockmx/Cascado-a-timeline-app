@@ -7,13 +7,13 @@ import styles from './TimelineBoard.module.css';
 // The exact pixel dimensions matching the CSS
 const ROW_HEIGHT = 48; // .taskRow height
 const ROW_CENTER_OFFSET = 24; // Half of row height
-const DAY_WIDTH = 40; // Same as TimelineBoard
+// (dayWidth is now passed as a prop)
 
 /**
  * Draws sleek, cubic-bezier SVG lines connecting dependent tasks.
  * Placed inside the .lanes container in TimelineBoard.
  */
-export default function DependencyOverlay({ tasks, gridStart }) {
+export default function DependencyOverlay({ tasks, gridStart, dayWidth }) {
   const lines = useMemo(() => {
     // ── OPTIMIZATION: Task Index Lookup Map ──
     // Instead of running .findIndex() over the entire array for every single task 
@@ -24,25 +24,28 @@ export default function DependencyOverlay({ tasks, gridStart }) {
 
     return tasks
       .filter(t => t.dependsOn)
-      .map(task => {
-        // Find the predecessor task object
-        const predecessor = tasks.find(p => p.id === task.dependsOn);
-        if (!predecessor) return null;
+      .flatMap(task => {
+        const dependsOnArr = Array.isArray(task.dependsOn) ? task.dependsOn : [task.dependsOn];
+        
+        return dependsOnArr.map(depId => {
+          // Find the predecessor task object
+          const predecessor = tasks.find(p => p.id === depId);
+          if (!predecessor) return null;
 
-        // Instantly look up the row indexes from our optimized map
-        const targetIdx = taskIndexMap.get(task.id);
-        const sourceIdx = taskIndexMap.get(predecessor.id);
+          // Instantly look up the row indexes from our optimized map
+          const targetIdx = taskIndexMap.get(task.id);
+          const sourceIdx = taskIndexMap.get(predecessor.id);
 
         // ── CALCULATE SOURCE COORDINATES (Right edge of predecessor) ──
         // X = (days from grid start + duration) * pixels per day
         // Y = (row index * row height) + half row height (to center the line vertically)
         const sourceDaysFromStart = daysBetween(gridStart, predecessor.startDate);
-        const sourceX = (sourceDaysFromStart + predecessor.duration) * DAY_WIDTH;
+        const sourceX = (sourceDaysFromStart + predecessor.duration) * dayWidth;
         const sourceY = (sourceIdx * ROW_HEIGHT) + ROW_CENTER_OFFSET;
 
         // ── CALCULATE TARGET COORDINATES (Left edge of dependent task) ──
         const targetDaysFromStart = daysBetween(gridStart, task.startDate);
-        const targetX = targetDaysFromStart * DAY_WIDTH;
+        const targetX = targetDaysFromStart * dayWidth;
         const targetY = (targetIdx * ROW_HEIGHT) + ROW_CENTER_OFFSET;
 
         // ── DRAWING THE SVG PATH ──
@@ -73,9 +76,9 @@ export default function DependencyOverlay({ tasks, gridStart }) {
             markerEnd="url(#arrowhead)" // Attaches the arrow defined in the <defs> block below
           />
         );
-      })
-      .filter(Boolean); // Remove nulls (in case a predecessor was deleted but the dependency wasn't cleaned up)
-  }, [tasks, gridStart]);
+      });
+    }).filter(Boolean); // Remove nulls
+  }, [tasks, gridStart, dayWidth]);
 
   if (lines.length === 0) return null;
 

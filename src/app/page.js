@@ -31,7 +31,7 @@ export default function DashboardPage() {
 
   const handleCreate = (method) => {
     if (method === 'ai') {
-      alert('AI Generation is coming in Phase 5!');
+      alert('AI Generation is coming soon! We are currently finalizing the AI engine.');
       return;
     }
     
@@ -135,7 +135,7 @@ export default function DashboardPage() {
               <button className={styles.choiceCard} onClick={() => handleCreate('ai')}>
                 <span className={styles.choiceIcon}>✨</span>
                 <span className={styles.choiceLabel}>Paste Brief</span>
-                <span className={styles.choiceDesc}>AI-powered</span>
+                <span className={styles.choiceDesc}>Coming Soon</span>
               </button>
             </div>
           </div>
