@@ -156,23 +156,32 @@
   min-width: 60px;
 }
 
-/* ── Resize handle (right edge of the bar) ── */
+/* ── Resize handles (Left and Right edges of the bar) ── */
 .resizeHandle {
   position: absolute;
-  right: 0;
   top: 0;
   bottom: 0;
   width: 10px;
   cursor: ew-resize;
-  border-radius: 0 6px 6px 0;
   z-index: 6;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 0;
   transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.resizeHandleRight {
+  right: 0;
+  border-radius: 0 6px 6px 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.resizeHandleLeft {
+  left: 0;
+  border-radius: 6px 0 0 6px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .resizeHandle::after {
@@ -191,32 +200,6 @@
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* ── Action buttons on task bar (Edit / Delete) ── */
-.actionBtn {
-  background: none;
-  border: none;
-  color: rgba(255, 255, 255, 0.6);
-  cursor: pointer;
-  font-size: 0.8rem;
-  padding: 2px 4px;
-  border-radius: 4px;
-  transition: color 0.15s ease, background 0.15s ease;
-  flex-shrink: 0;
-  display: none;
-}
-
-.taskBar:hover .actionBtn {
-  display: block;
-}
-
-.actionBtn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.deleteBtn:hover {
-  background: rgba(248, 81, 73, 0.4); /* subtle danger red */
-}
 
 /* ── Add task form ── */
 .addRow {
@@ -453,4 +436,50 @@
 
 .colorSwatch:hover {
   transform: scale(1.1);
+}
+
+/* ── Context Menu ── */
+.contextMenu {
+  position: fixed;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  min-width: 180px;
+  box-shadow: var(--glass-shadow);
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  animation: fadeIn 0.15s ease forwards;
+}
+
+.contextMenuItem {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  padding: 8px 12px;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background var(--transition);
+}
+
+.contextMenuItem:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.contextMenuDivider {
+  height: 1px;
+  background: var(--surface-border);
+  margin: 4px 0;
+}
+
+.contextMenuDanger {
+  color: var(--danger);
+}
+
+.contextMenuDanger:hover {
+  background: rgba(248, 81, 73, 0.15);
 }

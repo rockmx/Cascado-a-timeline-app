@@ -82,7 +82,7 @@ function getDateRange(tasks) {
  * @param {Function} props.onUpdate - Called with (taskId, changes) to update the task
  * @param {Function} props.onDelete - Called with (taskId) to delete the task
  */
-function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick }) {
+function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMenu }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(task.name);
   const [isDragging, setIsDragging] = useState(false);
@@ -191,7 +191,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick }) {
     document.addEventListener('mouseup', handleMouseUp);
   };
 
-  // ── Resize to change duration (US-07) ──
+  // ── Resize to change duration (Right edge) (US-07) ──
   // Similar logic to dragging, but we are only dragging the right edge, which changes duration.
   const handleResizeStart = (e) => {
     e.preventDefault();
@@ -222,6 +222,44 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick }) {
     document.addEventListener('mouseup', handleMouseUp);
   };
 
+  // ── Resize from Left Edge ──
+  // Pulling left increases duration and moves start date earlier.
+  const handleLeftResizeStart = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startX = e.clientX;
+    const originalDuration = task.duration;
+    const originalStartDate = task.startDate;
+    let lastDeltaDays = 0;
+
+    const handleMouseMove = (moveEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const deltaDays = Math.round(deltaX / DAY_WIDTH);
+      
+      if (deltaDays !== lastDeltaDays) {
+        lastDeltaDays = deltaDays;
+        
+        // We cannot reduce duration below 1 day.
+        const maxDelta = originalDuration - 1; 
+        const safeDelta = Math.min(deltaDays, maxDelta); // Can't push start date past the end date
+        
+        const newDuration = originalDuration - safeDelta;
+        const newStart = addDays(originalStartDate, safeDelta);
+        
+        onUpdate(task.id, { duration: newDuration, startDate: newStart });
+      }
+    };
+
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+  };
+
   return (
     <div
       ref={barRef}
@@ -233,24 +271,20 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick }) {
       }}
       onMouseDown={handleDragStart}
       onKeyDown={handleKeyDown}
+      onContextMenu={onContextMenu}
       tabIndex={0}
       role="button"
-      aria-label={`Task: ${task.name}, ${task.duration} day${task.duration === 1 ? '' : 's'}. Click name to edit, press Delete to remove.`}
+      aria-label={`Task: ${task.name}, ${task.duration} day${task.duration === 1 ? '' : 's'}. Click name to edit, right-click for options.`}
       title={`${task.name} — ${task.duration} day${task.duration === 1 ? '' : 's'}`}
     >
-      {/* Phase 4 Feedback: Delete button moved to left with Trash icon */}
-      <button
-        className={`${styles.actionBtn} ${styles.deleteBtn}`}
-        onClick={(e) => { e.stopPropagation(); handleDelete(); }}
-        onMouseDown={(e) => e.stopPropagation()}
-        aria-label={`Delete task: ${task.name}`}
-        title="Delete Task"
-      >
-        🗑️
-      </button>
+      {/* Left Resize Handle */}
+      <div
+        className={`${styles.resizeHandle} ${styles.resizeHandleLeft}`}
+        onMouseDown={handleLeftResizeStart}
+      />
 
       {/* Task name or edit input (US-08) */}
-      {/* Single-click on the name text starts inline editing (per PRD) */}
+      {/* Single-click on the name text starts inline editing */}
       {isEditing ? (
         <input
           ref={inputRef}
@@ -274,20 +308,9 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick }) {
         </span>
       )}
 
-      {/* Edit Full Task details button */}
-      <button
-        className={`${styles.actionBtn} ${styles.editBtn}`}
-        onClick={(e) => { e.stopPropagation(); onEditClick(); }}
-        onMouseDown={(e) => e.stopPropagation()}
-        aria-label={`Edit details for: ${task.name}`}
-        title="Edit Task Details"
-      >
-        ⚙️
-      </button>
-
-      {/* Resize handle on the right edge (US-07) */}
+      {/* Right Resize Handle */}
       <div
-        className={styles.resizeHandle}
+        className={`${styles.resizeHandle} ${styles.resizeHandleRight}`}
         onMouseDown={handleResizeStart}
       />
     </div>
@@ -319,6 +342,16 @@ export default function TimelineBoard({ data, onDataChange }) {
 
   // Cascading Shift Modal State
   const [cascadePrompt, setCascadePrompt] = useState(null);
+
+  // Context Menu State
+  const [contextMenu, setContextMenu] = useState(null);
+
+  // Close Context Menu when clicking anywhere else
+  useEffect(() => {
+    const closeMenu = () => setContextMenu(null);
+    document.addEventListener('click', closeMenu);
+    return () => document.removeEventListener('click', closeMenu);
+  }, []);
 
   // Calculate the visible date range based on the tasks
   const { startDate: gridStart, totalDays } = useMemo(
@@ -604,6 +637,14 @@ export default function TimelineBoard({ data, onDataChange }) {
                   dependsOn: task.dependsOn || ''
                 });
               }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  task: task
+                });
+              }}
             />
           </div>
         ))}
@@ -772,6 +813,43 @@ export default function TimelineBoard({ data, onDataChange }) {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* ── Context Menu ── */}
+      {contextMenu && (
+        <div 
+          className={styles.contextMenu}
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button 
+            className={styles.contextMenuItem}
+            onClick={() => {
+              const task = contextMenu.task;
+              setEditingTask(task);
+              setEditFormState({
+                name: task.name,
+                startDate: task.startDate,
+                duration: task.duration,
+                color: task.color,
+                dependsOn: task.dependsOn || ''
+              });
+              setContextMenu(null);
+            }}
+          >
+            ⚙️ Edit Task Details
+          </button>
+          <div className={styles.contextMenuDivider} />
+          <button 
+            className={`${styles.contextMenuItem} ${styles.contextMenuDanger}`}
+            onClick={() => {
+              handleDeleteTask(contextMenu.task.id);
+              setContextMenu(null);
+            }}
+          >
+            🗑️ Delete Task
+          </button>
         </div>
       )}
     </div>
