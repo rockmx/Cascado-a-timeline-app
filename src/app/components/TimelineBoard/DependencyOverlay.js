@@ -15,31 +15,44 @@ const DAY_WIDTH = 40; // Same as TimelineBoard
  */
 export default function DependencyOverlay({ tasks, gridStart }) {
   const lines = useMemo(() => {
+    // ── OPTIMIZATION: Task Index Lookup Map ──
+    // Instead of running .findIndex() over the entire array for every single task 
+    // (which makes the algorithm O(N^2) and lags on massive timelines), 
+    // we create a lookup dictionary once. This reduces complexity to O(N).
+    const taskIndexMap = new Map();
+    tasks.forEach((t, i) => taskIndexMap.set(t.id, i));
+
     return tasks
       .filter(t => t.dependsOn)
       .map(task => {
-        // Find the predecessor task
+        // Find the predecessor task object
         const predecessor = tasks.find(p => p.id === task.dependsOn);
         if (!predecessor) return null;
 
-        // Calculate index (row) for both tasks
-        const targetIdx = tasks.findIndex(t => t.id === task.id);
-        const sourceIdx = tasks.findIndex(t => t.id === predecessor.id);
+        // Instantly look up the row indexes from our optimized map
+        const targetIdx = taskIndexMap.get(task.id);
+        const sourceIdx = taskIndexMap.get(predecessor.id);
 
-        // SOURCE coordinates (Right edge of predecessor)
+        // ── CALCULATE SOURCE COORDINATES (Right edge of predecessor) ──
+        // X = (days from grid start + duration) * pixels per day
+        // Y = (row index * row height) + half row height (to center the line vertically)
         const sourceDaysFromStart = daysBetween(gridStart, predecessor.startDate);
         const sourceX = (sourceDaysFromStart + predecessor.duration) * DAY_WIDTH;
         const sourceY = (sourceIdx * ROW_HEIGHT) + ROW_CENTER_OFFSET;
 
-        // TARGET coordinates (Left edge of dependent task)
+        // ── CALCULATE TARGET COORDINATES (Left edge of dependent task) ──
         const targetDaysFromStart = daysBetween(gridStart, task.startDate);
         const targetX = targetDaysFromStart * DAY_WIDTH;
         const targetY = (targetIdx * ROW_HEIGHT) + ROW_CENTER_OFFSET;
 
-        // SVG Path: Cubic Bezier curve for a smooth "elbow"
-        // M: Move to source
-        // C: Curve to target with two control points
-        // The control points are halfway horizontally between source and target
+        // ── DRAWING THE SVG PATH ──
+        // We use a Cubic Bezier Curve to create a sleek "S" shaped elbow instead of harsh right angles.
+        // SVG paths are just strings of drawing commands.
+        // 'M' means "Move To" (puts the invisible pen down at the starting coordinates).
+        // 'C' means "Curve To" (draws a curve to the final target, guided by two invisible 'control points').
+        
+        // We place the control points exactly halfway between the source and target horizontally.
+        // This ensures the curve always bends elegantly in the middle of empty space.
         const curveOffset = Math.max(Math.abs(targetX - sourceX) / 2, 20); 
         
         const pathData = `M ${sourceX} ${sourceY} 
@@ -54,13 +67,13 @@ export default function DependencyOverlay({ tasks, gridStart }) {
             fill="none"
             stroke="rgba(255, 255, 255, 0.25)"
             strokeWidth="2"
-            strokeDasharray="4 4" // Dashed line for dependencies
+            strokeDasharray="4 4" // Creates the dashed line effect
             className={styles.dependencyLine}
-            markerEnd="url(#arrowhead)" // Optional: if we want an arrow
+            markerEnd="url(#arrowhead)" // Attaches the arrow defined in the <defs> block below
           />
         );
       })
-      .filter(Boolean); // Remove nulls
+      .filter(Boolean); // Remove nulls (in case a predecessor was deleted but the dependency wasn't cleaned up)
   }, [tasks, gridStart]);
 
   if (lines.length === 0) return null;

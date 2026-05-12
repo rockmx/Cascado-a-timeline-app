@@ -325,14 +325,18 @@ export default function TimelineBoard({ data, onDataChange }) {
     }
   }, [showAddForm]);
 
-  // ── Helper: Find Downstream Tasks ──
-  // Recursively finds all tasks that depend on the given taskId, directly or indirectly.
+  // ── Helper: Find Downstream Tasks (The Cascade Tree) ──
+  // This is a recursive function that finds all tasks that depend on the given taskId,
+  // plus all tasks that depend on THOSE tasks, all the way down the chain.
+  // We use a `visited` Set as a safety mechanism: if the user somehow creates a circular
+  // dependency (A -> B -> A), the Set prevents an infinite loop from crashing the browser.
   const getDownstreamTasks = useCallback((taskId, tasksArray, visited = new Set()) => {
     let downstream = [];
     for (const t of tasksArray) {
       if (t.dependsOn === taskId && !visited.has(t.id)) {
         visited.add(t.id);
         downstream.push(t);
+        // Recursively find the children of this child and add them to the array
         downstream = downstream.concat(getDownstreamTasks(t.id, tasksArray, visited));
       }
     }
@@ -345,49 +349,57 @@ export default function TimelineBoard({ data, onDataChange }) {
   // when unrelated state changes.
   const handleUpdateTask = useCallback((taskId, changes) => {
     
-    // Check for potential cascading conflicts before applying the update
+    // ── PHASE 4: Cascade Conflict Detection ──
     let hasConflict = false;
     let conflictDeltaDays = 0;
     
-    // We only care about checking for cascades if the user dragged or resized the task
+    // We only care about checking for cascades if the user dragged (changed startDate) 
+    // or resized (changed duration) the task. Renaming doesn't affect dependencies.
     if (changes.startDate || changes.duration) {
       const task = data.tasks.find(t => t.id === taskId);
       if (task) {
-        // Calculate the proposed new end date of the task being edited
+        // Calculate what the "new" end date of this task will be if we apply the changes
         const newStart = changes.startDate || task.startDate;
         const newDuration = changes.duration || task.duration;
         const newEndDateStr = addDays(newStart, newDuration);
         
-        // Find direct dependents to see if we pushed past their start date
+        // Find all tasks that DIRECTLY depend on this one.
         const directDependents = data.tasks.filter(t => t.dependsOn === taskId);
+        
+        // For each dependent, check if our new end date is pushing into their start date.
+        // Finish-to-Start means Task B must start on or after Task A ends.
         for (const dep of directDependents) {
           const overlapDays = daysBetween(dep.startDate, newEndDateStr);
-          // If the new end date is AFTER the dependent's start date, it's a conflict!
+          
+          // If overlapDays > 0, it means the predecessor ends AFTER the dependent starts.
+          // This is a chronological conflict!
           if (overlapDays > 0) {
             hasConflict = true;
-            // The delta is how many days we need to push the dependent task forward
-            // to make room. We take the max in case multiple dependents have different overlaps.
+            // We need to know exactly how many days to push the dependent tasks forward to fix it.
+            // We take the Math.max in case there are multiple dependents with different overlaps,
+            // ensuring we push the whole chain far enough to clear the worst conflict.
             if (overlapDays > conflictDeltaDays) conflictDeltaDays = overlapDays;
           }
         }
       }
     }
 
+    // If we found a conflict, STOP the normal save process and show the Warning Modal instead.
     if (hasConflict && conflictDeltaDays > 0) {
       // Find ALL downstream tasks so we can tell the user exactly how many tasks will be affected
       const allDownstream = getDownstreamTasks(taskId, data.tasks);
       
-      // Pause the update and show the modal
+      // Save the pending changes into state so the Modal knows what to execute if the user says "Yes"
       setCascadePrompt({
         taskId,
         changes,
         affectedCount: allDownstream.length,
         deltaDays: conflictDeltaDays
       });
-      return; // Don't apply the update yet!
+      return; // Early return: Don't apply the update yet!
     }
 
-    // No conflict, proceed with normal update
+    // No conflict? Proceed with normal update via Functional State Update
     onDataChange(prev => ({
       ...prev,
       tasks: prev.tasks.map(t =>
@@ -398,31 +410,37 @@ export default function TimelineBoard({ data, onDataChange }) {
   }, [data.tasks, onDataChange, getDownstreamTasks]);
 
   // ── Handle Cascade Confirmation (US-12) ──
+  // This runs if the user clicks "Yes, Auto-Shift" in the warning modal.
   const confirmCascade = () => {
     if (!cascadePrompt) return;
     
     const { taskId, changes, deltaDays } = cascadePrompt;
     
-    // Recursively calculate new dates for all downstream tasks
+    // 1. Get the IDs of EVERY task down the chain that needs to be shifted.
+    // We convert it to a Set for ultra-fast O(1) lookups during the map loop below.
     const tasksToUpdate = new Set(getDownstreamTasks(taskId, data.tasks).map(t => t.id));
 
+    // 2. Perform one massive state update that shifts the whole tree at once.
+    // This allows the Undo system (when built) to revert the entire cascade in a single Ctrl+Z.
     onDataChange(prev => {
       return {
         ...prev,
         tasks: prev.tasks.map(t => {
-          // Update the primary task
+          // A. Update the primary task that the user was originally dragging/resizing
           if (t.id === taskId) {
             return { ...t, ...changes };
           }
-          // Shift the dependent tasks
+          // B. Shift all dependent tasks forward by the exact overlap delta
           if (tasksToUpdate.has(t.id)) {
             return { ...t, startDate: addDays(t.startDate, deltaDays) };
           }
+          // C. Leave everything else alone
           return t;
         })
       };
     });
     
+    // Close the modal
     setCascadePrompt(null);
   };
 
