@@ -70,7 +70,7 @@ export default function DashboardPage() {
       <div className={styles.header}>
         <div>
           <div className={styles.logo}>Cascado</div>
-          <div className={styles.tagline}>Beautiful timelines, made effortlessly.</div>
+          <div className={styles.tagline}>Beautiful timelines, designed to impress.</div>
         </div>
         <button className={styles.themeBtn} onClick={toggleTheme}>
           Switch Theme

@@ -65,7 +65,8 @@ export default function DependencyOverlay({ tasks, gridStart }) {
             key={`dep-${predecessor.id}-${task.id}`}
             d={pathData}
             fill="none"
-            stroke="rgba(255, 255, 255, 0.25)"
+            stroke="var(--text-muted)"
+            opacity="0.4"
             strokeWidth="2"
             strokeDasharray="4 4" // Creates the dashed line effect
             className={styles.dependencyLine}
@@ -85,7 +86,7 @@ export default function DependencyOverlay({ tasks, gridStart }) {
     >
       <defs>
         <marker id="arrowhead" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-          <polygon points="0 0, 6 3, 0 6" fill="rgba(255, 255, 255, 0.4)" />
+          <polygon points="0 0, 6 3, 0 6" fill="var(--text-muted)" />
         </marker>
       </defs>
       {lines}

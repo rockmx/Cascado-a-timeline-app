@@ -82,7 +82,7 @@ function getDateRange(tasks) {
  * @param {Function} props.onUpdate - Called with (taskId, changes) to update the task
  * @param {Function} props.onDelete - Called with (taskId) to delete the task
  */
-function TaskBar({ task, gridStart, onUpdate, onDelete }) {
+function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(task.name);
   const [isDragging, setIsDragging] = useState(false);
@@ -238,8 +238,19 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
       aria-label={`Task: ${task.name}, ${task.duration} day${task.duration === 1 ? '' : 's'}. Click name to edit, press Delete to remove.`}
       title={`${task.name} — ${task.duration} day${task.duration === 1 ? '' : 's'}`}
     >
+      {/* Phase 4 Feedback: Delete button moved to left with Trash icon */}
+      <button
+        className={`${styles.actionBtn} ${styles.deleteBtn}`}
+        onClick={(e) => { e.stopPropagation(); handleDelete(); }}
+        onMouseDown={(e) => e.stopPropagation()}
+        aria-label={`Delete task: ${task.name}`}
+        title="Delete Task"
+      >
+        🗑️
+      </button>
+
       {/* Task name or edit input (US-08) */}
-      {/* Single-click on the name text starts editing (per PRD) */}
+      {/* Single-click on the name text starts inline editing (per PRD) */}
       {isEditing ? (
         <input
           ref={inputRef}
@@ -263,14 +274,15 @@ function TaskBar({ task, gridStart, onUpdate, onDelete }) {
         </span>
       )}
 
-      {/* Delete button (US-09) — visible on hover, uses exit animation */}
+      {/* Edit Full Task details button */}
       <button
-        className={styles.deleteBtn}
-        onClick={(e) => { e.stopPropagation(); handleDelete(); }}
+        className={`${styles.actionBtn} ${styles.editBtn}`}
+        onClick={(e) => { e.stopPropagation(); onEditClick(); }}
         onMouseDown={(e) => e.stopPropagation()}
-        aria-label={`Delete task: ${task.name}`}
+        aria-label={`Edit details for: ${task.name}`}
+        title="Edit Task Details"
       >
-        ✕
+        ⚙️
       </button>
 
       {/* Resize handle on the right edge (US-07) */}
@@ -300,6 +312,10 @@ export default function TimelineBoard({ data, onDataChange }) {
   const [newTaskDuration, setNewTaskDuration] = useState(3);
   const [newTaskDependency, setNewTaskDependency] = useState('');
   const nameInputRef = useRef(null);
+
+  // Edit Modal State
+  const [editingTask, setEditingTask] = useState(null); // stores the task object currently being edited
+  const [editFormState, setEditFormState] = useState(null);
 
   // Cascading Shift Modal State
   const [cascadePrompt, setCascadePrompt] = useState(null);
@@ -456,11 +472,46 @@ export default function TimelineBoard({ data, onDataChange }) {
     }));
   }, [onDataChange]);
 
+  // ── Handle Edit Modal Submission ──
+  const handleEditSubmit = (e) => {
+    e.preventDefault();
+    if (!editingTask || !editFormState) return;
+
+    const trimmedName = editFormState.name.trim();
+    if (!trimmedName) return;
+
+    // Phase 4 Feedback: Prevent duplicate names (unless it's the SAME task's original name)
+    if (trimmedName.toLowerCase() !== editingTask.name.toLowerCase() && 
+        data.tasks.some(t => t.name.toLowerCase() === trimmedName.toLowerCase())) {
+      alert('A task with this name already exists.');
+      return;
+    }
+
+    // Pass all changes into handleUpdateTask
+    // This perfectly hooks into our existing cascade auto-correction logic!
+    handleUpdateTask(editingTask.id, {
+      name: trimmedName,
+      startDate: editFormState.startDate,
+      duration: Math.max(parseInt(editFormState.duration) || 1, 1),
+      color: editFormState.color,
+      dependsOn: editFormState.dependsOn || null,
+    });
+
+    setEditingTask(null);
+    setEditFormState(null);
+  };
+
   // ── Add a new task (US-05) ──
   const handleAddTask = (e) => {
     e.preventDefault();
     const trimmedName = newTaskName.trim();
     if (!trimmedName) return; // Don't allow empty names
+
+    // Phase 4 Feedback: Prevent duplicate names
+    if (data.tasks.some(t => t.name.toLowerCase() === trimmedName.toLowerCase())) {
+      alert('A task with this name already exists.');
+      return;
+    }
 
     const newTask = {
       id: generateId(),
@@ -543,6 +594,16 @@ export default function TimelineBoard({ data, onDataChange }) {
               gridStart={gridStart}
               onUpdate={handleUpdateTask}
               onDelete={handleDeleteTask}
+              onEditClick={() => {
+                setEditingTask(task);
+                setEditFormState({
+                  name: task.name,
+                  startDate: task.startDate,
+                  duration: task.duration,
+                  color: task.color,
+                  dependsOn: task.dependsOn || ''
+                });
+              }}
             />
           </div>
         ))}
@@ -627,6 +688,89 @@ export default function TimelineBoard({ data, onDataChange }) {
               <button className={styles.modalCancel} onClick={cancelCascade}>Cancel Move</button>
               <button className={styles.modalConfirm} onClick={confirmCascade}>Yes, Auto-Shift</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Edit Task Modal ── */}
+      {editingTask && editFormState && (
+        <div className={styles.modalOverlay} onClick={() => setEditingTask(null)}>
+          <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
+            <h3>Edit Task Details</h3>
+            <form onSubmit={handleEditSubmit} className={styles.editModalForm}>
+              <div className={styles.inputGroupFull}>
+                <label className={styles.inputLabel}>Task Name:</label>
+                <input
+                  className={styles.addInput}
+                  type="text"
+                  value={editFormState.name}
+                  onChange={e => setEditFormState({ ...editFormState, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className={styles.editRow}>
+                <div className={styles.inputGroupFull}>
+                  <label className={styles.inputLabel}>Start Date:</label>
+                  <input
+                    className={styles.addInput}
+                    type="date"
+                    value={editFormState.startDate}
+                    onChange={e => setEditFormState({ ...editFormState, startDate: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className={styles.inputGroupFull}>
+                  <label className={styles.inputLabel}>Duration (days):</label>
+                  <input
+                    className={styles.addInput}
+                    type="number"
+                    min="1"
+                    value={editFormState.duration}
+                    onChange={e => setEditFormState({ ...editFormState, duration: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+              
+              <div className={styles.inputGroupFull}>
+                <label className={styles.inputLabel}>Depends On:</label>
+                <select
+                  className={styles.addInput}
+                  value={editFormState.dependsOn}
+                  onChange={e => setEditFormState({ ...editFormState, dependsOn: e.target.value })}
+                >
+                  <option value="">None</option>
+                  {data.tasks.filter(t => t.id !== editingTask.id).map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className={styles.inputGroupFull}>
+                <label className={styles.inputLabel}>Color:</label>
+                <div className={styles.colorPalette}>
+                  {[
+                    '#2f81f7', '#238636', '#a371f7', '#f778ba', 
+                    '#f0883e', '#1f6feb', '#3fb950', '#d29922'
+                  ].map(color => (
+                    <div 
+                      key={color}
+                      className={styles.colorSwatch}
+                      style={{ 
+                        background: color, 
+                        border: editFormState.color === color ? '2px solid white' : '2px solid transparent'
+                      }}
+                      onClick={() => setEditFormState({ ...editFormState, color })}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className={styles.modalActions}>
+                <button type="button" className={styles.modalCancel} onClick={() => setEditingTask(null)}>Cancel</button>
+                <button type="submit" className={styles.modalConfirm}>Save Changes</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

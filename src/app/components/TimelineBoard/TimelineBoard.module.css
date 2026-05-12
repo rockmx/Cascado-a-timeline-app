@@ -191,13 +191,13 @@
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* ── Delete button on task bar ── */
-.deleteBtn {
+/* ── Action buttons on task bar (Edit / Delete) ── */
+.actionBtn {
   background: none;
   border: none;
   color: rgba(255, 255, 255, 0.6);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   padding: 2px 4px;
   border-radius: 4px;
   transition: color 0.15s ease, background 0.15s ease;
@@ -205,13 +205,17 @@
   display: none;
 }
 
-.taskBar:hover .deleteBtn {
+.taskBar:hover .actionBtn {
   display: block;
 }
 
-.deleteBtn:hover {
+.actionBtn:hover {
   color: #fff;
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.deleteBtn:hover {
+  background: rgba(248, 81, 73, 0.4); /* subtle danger red */
 }
 
 /* ── Add task form ── */
@@ -408,4 +412,45 @@
 
 .modalConfirm:hover {
   opacity: 0.9;
+}
+
+/* ── Edit Task Modal ── */
+.editModalForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.inputGroupFull {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editRow {
+  display: flex;
+  gap: 12px;
+}
+
+.editRow .inputGroupFull {
+  flex: 1;
+}
+
+.colorPalette {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.colorSwatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.colorSwatch:hover {
+  transform: scale(1.1);
 }
