@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { today, addDays, getTaskColor, generateId } from '../../lib/utils';
+import { today, addDays, getTaskColor, generateId, daysBetween } from '../../lib/utils';
+import DependencyOverlay from './DependencyOverlay';
 import styles from './TimelineBoard.module.css';
 
 // ─── Constants ───────────────────────────────────────────────────────
@@ -14,15 +15,7 @@ const PAD_DAYS = 3;
 
 // ─── Helper Functions ────────────────────────────────────────────────
 
-/**
- * Calculate the number of days between two date strings.
- * A positive result means dateB is after dateA.
- */
-function daysBetween(dateA, dateB) {
-  const a = new Date(dateA);
-  const b = new Date(dateB);
-  return Math.round((b - a) / (1000 * 60 * 60 * 24));
-}
+// Removed local daysBetween to use the one from utils
 
 /**
  * Format a date string as "Mon 5" or "Tue 12" for the column headers.
@@ -305,7 +298,11 @@ export default function TimelineBoard({ data, onDataChange }) {
   const [newTaskName, setNewTaskName] = useState('');
   const [newTaskDate, setNewTaskDate] = useState(today());
   const [newTaskDuration, setNewTaskDuration] = useState(3);
+  const [newTaskDependency, setNewTaskDependency] = useState('');
   const nameInputRef = useRef(null);
+
+  // Cascading Shift Modal State
+  const [cascadePrompt, setCascadePrompt] = useState(null);
 
   // Calculate the visible date range based on the tasks
   const { startDate: gridStart, totalDays } = useMemo(
@@ -328,14 +325,69 @@ export default function TimelineBoard({ data, onDataChange }) {
     }
   }, [showAddForm]);
 
+  // ── Helper: Find Downstream Tasks ──
+  // Recursively finds all tasks that depend on the given taskId, directly or indirectly.
+  const getDownstreamTasks = useCallback((taskId, tasksArray, visited = new Set()) => {
+    let downstream = [];
+    for (const t of tasksArray) {
+      if (t.dependsOn === taskId && !visited.has(t.id)) {
+        visited.add(t.id);
+        downstream.push(t);
+        downstream = downstream.concat(getDownstreamTasks(t.id, tasksArray, visited));
+      }
+    }
+    return downstream;
+  }, []);
+
   // ── Update a single task by its ID (US-06, US-07, US-08) ──
   // We use `useCallback` so this function reference stays the same between renders.
   // This prevents all the <TaskBar /> components from unnecessarily re-rendering 
   // when unrelated state changes.
   const handleUpdateTask = useCallback((taskId, changes) => {
-    // We use a "Functional State Update" (prev =>) here.
-    // This guarantees we are working with the most recent state data,
-    // and removes the need to put `data` into the useCallback dependency array.
+    
+    // Check for potential cascading conflicts before applying the update
+    let hasConflict = false;
+    let conflictDeltaDays = 0;
+    
+    // We only care about checking for cascades if the user dragged or resized the task
+    if (changes.startDate || changes.duration) {
+      const task = data.tasks.find(t => t.id === taskId);
+      if (task) {
+        // Calculate the proposed new end date of the task being edited
+        const newStart = changes.startDate || task.startDate;
+        const newDuration = changes.duration || task.duration;
+        const newEndDateStr = addDays(newStart, newDuration);
+        
+        // Find direct dependents to see if we pushed past their start date
+        const directDependents = data.tasks.filter(t => t.dependsOn === taskId);
+        for (const dep of directDependents) {
+          const overlapDays = daysBetween(dep.startDate, newEndDateStr);
+          // If the new end date is AFTER the dependent's start date, it's a conflict!
+          if (overlapDays > 0) {
+            hasConflict = true;
+            // The delta is how many days we need to push the dependent task forward
+            // to make room. We take the max in case multiple dependents have different overlaps.
+            if (overlapDays > conflictDeltaDays) conflictDeltaDays = overlapDays;
+          }
+        }
+      }
+    }
+
+    if (hasConflict && conflictDeltaDays > 0) {
+      // Find ALL downstream tasks so we can tell the user exactly how many tasks will be affected
+      const allDownstream = getDownstreamTasks(taskId, data.tasks);
+      
+      // Pause the update and show the modal
+      setCascadePrompt({
+        taskId,
+        changes,
+        affectedCount: allDownstream.length,
+        deltaDays: conflictDeltaDays
+      });
+      return; // Don't apply the update yet!
+    }
+
+    // No conflict, proceed with normal update
     onDataChange(prev => ({
       ...prev,
       tasks: prev.tasks.map(t =>
@@ -343,7 +395,40 @@ export default function TimelineBoard({ data, onDataChange }) {
         t.id === taskId ? { ...t, ...changes } : t
       ),
     }));
-  }, [onDataChange]);
+  }, [data.tasks, onDataChange, getDownstreamTasks]);
+
+  // ── Handle Cascade Confirmation (US-12) ──
+  const confirmCascade = () => {
+    if (!cascadePrompt) return;
+    
+    const { taskId, changes, deltaDays } = cascadePrompt;
+    
+    // Recursively calculate new dates for all downstream tasks
+    const tasksToUpdate = new Set(getDownstreamTasks(taskId, data.tasks).map(t => t.id));
+
+    onDataChange(prev => {
+      return {
+        ...prev,
+        tasks: prev.tasks.map(t => {
+          // Update the primary task
+          if (t.id === taskId) {
+            return { ...t, ...changes };
+          }
+          // Shift the dependent tasks
+          if (tasksToUpdate.has(t.id)) {
+            return { ...t, startDate: addDays(t.startDate, deltaDays) };
+          }
+          return t;
+        })
+      };
+    });
+    
+    setCascadePrompt(null);
+  };
+
+  const cancelCascade = () => {
+    setCascadePrompt(null);
+  };
 
   // ── Delete a task by its ID (US-09) ──
   const handleDeleteTask = useCallback((taskId) => {
@@ -365,7 +450,7 @@ export default function TimelineBoard({ data, onDataChange }) {
       startDate: newTaskDate,
       duration: Math.max(parseInt(newTaskDuration) || 1, 1), // minimum 1 day
       color: getTaskColor(data.tasks.length), // auto-pick next color
-      dependsOn: null,
+      dependsOn: newTaskDependency || null,
     };
 
     onDataChange({
@@ -377,6 +462,7 @@ export default function TimelineBoard({ data, onDataChange }) {
     setNewTaskName('');
     setNewTaskDate(today());
     setNewTaskDuration(3);
+    setNewTaskDependency('');
     setShowAddForm(false);
   };
 
@@ -427,6 +513,9 @@ export default function TimelineBoard({ data, onDataChange }) {
             />
           ))}
         </div>
+
+        {/* ── Dependency Lines Overlay (US-10) ── */}
+        <DependencyOverlay tasks={data.tasks} gridStart={gridStart} />
 
         {/* One row per task */}
         {data.tasks.map((task) => (
@@ -481,6 +570,20 @@ export default function TimelineBoard({ data, onDataChange }) {
               />
               <span className={styles.inputLabelSuffix}>days</span>
             </div>
+            <div className={styles.inputGroup}>
+              <span className={styles.inputLabel}>Depends On:</span>
+              <select
+                className={`${styles.addInput} ${styles.addInputSelect}`}
+                value={newTaskDependency}
+                onChange={(e) => setNewTaskDependency(e.target.value)}
+                aria-label="Depends on task"
+              >
+                <option value="">None</option>
+                {data.tasks.map(t => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </div>
             <button className={styles.addSubmit} type="submit">Add</button>
             <button className={styles.addCancel} type="button" onClick={() => setShowAddForm(false)}>
               Cancel
@@ -492,6 +595,23 @@ export default function TimelineBoard({ data, onDataChange }) {
           </button>
         )}
       </div>
+
+      {/* ── Cascade Warning Modal (US-11) ── */}
+      {cascadePrompt && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalContent}>
+            <h3>Dependency Conflict</h3>
+            <p>
+              Moving this task overlaps with {cascadePrompt.affectedCount} dependent task{cascadePrompt.affectedCount > 1 ? 's' : ''}.
+              Would you like to automatically shift downstream tasks to prevent overlapping?
+            </p>
+            <div className={styles.modalActions}>
+              <button className={styles.modalCancel} onClick={cancelCascade}>Cancel Move</button>
+              <button className={styles.modalConfirm} onClick={confirmCascade}>Yes, Auto-Shift</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

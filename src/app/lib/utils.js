@@ -76,3 +76,13 @@ export function addDays(dateStr, days) {
   date.setDate(date.getDate() + days);
   return formatDate(date);
 }
+
+/**
+ * Calculate the number of days between two date strings.
+ * A positive result means dateB is after dateA.
+ */
+export function daysBetween(dateA, dateB) {
+  const a = new Date(dateA);
+  const b = new Date(dateB);
+  return Math.round((b - a) / (1000 * 60 * 60 * 24));
+}

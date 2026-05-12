@@ -279,6 +279,7 @@
 .addInputName { width: 160px; }
 .addInputDate { width: 130px; }
 .addInputDuration { width: 80px; }
+.addInputSelect { width: 140px; cursor: pointer; }
 
 .addSubmit {
   background: var(--accent);
@@ -324,3 +325,87 @@
 .emptyIcon { font-size: 2rem; }
 .emptyText { font-size: 0.95rem; }
 .emptyHint { font-size: 0.8rem; color: var(--text-muted); }
+
+/* ── Dependency Line ── */
+.dependencyLine {
+  pointer-events: none;
+  animation: dash 30s linear infinite;
+}
+
+@keyframes dash {
+  to {
+    stroke-dashoffset: -1000;
+  }
+}
+
+/* ── Cascade Warning Modal ── */
+.modalOverlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.2s ease forwards;
+}
+
+.modalContent {
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  width: 90%;
+  max-width: 400px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
+.modalContent h3 {
+  margin: 0 0 12px 0;
+  font-size: 1.1rem;
+  color: var(--text-primary);
+}
+
+.modalContent p {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 24px 0;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.modalCancel, .modalConfirm {
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.modalCancel {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--surface-border);
+}
+
+.modalCancel:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.modalConfirm {
+  background: var(--accent);
+  color: #fff;
+}
+
+.modalConfirm:hover {
+  opacity: 0.9;
+}
