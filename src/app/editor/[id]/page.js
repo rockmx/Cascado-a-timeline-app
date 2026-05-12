@@ -48,21 +48,21 @@ export default function EditorPage() {
     setIsRenaming(false);
   };
 
-  const theme = timelineMeta?.theme || 'sleek';
+  const [globalTheme, setGlobalTheme] = useState('sleek');
 
-  // Sync theme to document element so global CSS variables take effect
+  // Load global theme on mount
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    return () => {
-      // Cleanup when leaving editor (optional, but good practice so dashboard resets or we handle it there)
-      document.documentElement.removeAttribute('data-theme');
-    };
-  }, [theme]);
+    const saved = localStorage.getItem('cascado_global_theme') || 'sleek';
+    setGlobalTheme(saved);
+  }, []);
 
-  const toggleTheme = () => {
-    const newTheme = theme === 'sleek' ? 'poppy' : 'sleek';
-    updateMeta(id, { theme: newTheme });
-  };
+  // Sync theme to document element
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', globalTheme);
+    localStorage.setItem('cascado_global_theme', globalTheme);
+  }, [globalTheme]);
+
+  const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
 
   if (!loaded || !indexLoaded) {
     return (
