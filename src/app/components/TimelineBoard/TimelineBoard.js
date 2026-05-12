@@ -428,14 +428,32 @@ export default function TimelineBoard({ data, onDataChange }) {
     
     // We only care about checking for cascades if the user dragged (changed startDate) 
     // or resized (changed duration) the task. Renaming doesn't affect dependencies.
-    if (changes.startDate || changes.duration) {
+    if (changes.startDate || changes.duration || changes.dependsOn !== undefined) {
       const task = data.tasks.find(t => t.id === taskId);
       if (task) {
+        
+        // ── 1. Check Backward Conflict: Did we drag THIS task past its PREDECESSOR? ──
+        const newDependsOn = changes.dependsOn !== undefined ? changes.dependsOn : task.dependsOn;
+        if (newDependsOn) {
+          const predecessor = data.tasks.find(t => t.id === newDependsOn);
+          if (predecessor) {
+            const predEndDate = addDays(predecessor.startDate, predecessor.duration);
+            const thisNewStart = changes.startDate || task.startDate;
+            
+            // If we try to start before the predecessor ends, forcefully clamp the start date!
+            // This creates a "solid wall" effect when dragging left into a predecessor.
+            if (daysBetween(thisNewStart, predEndDate) > 0) {
+              changes.startDate = predEndDate;
+            }
+          }
+        }
+
         // Calculate what the "new" end date of this task will be if we apply the changes
         const newStart = changes.startDate || task.startDate;
         const newDuration = changes.duration || task.duration;
         const newEndDateStr = addDays(newStart, newDuration);
         
+        // ── 2. Check Forward Conflict: Did we drag THIS task into its DEPENDENTS? ──
         // Find all tasks that DIRECTLY depend on this one.
         const directDependents = data.tasks.filter(t => t.dependsOn === taskId);
         
@@ -570,10 +588,21 @@ export default function TimelineBoard({ data, onDataChange }) {
       return;
     }
 
+    let finalStartDate = newTaskDate;
+    if (newTaskDependency) {
+      const predecessor = data.tasks.find(t => t.id === newTaskDependency);
+      if (predecessor) {
+        const predEndDate = addDays(predecessor.startDate, predecessor.duration);
+        if (daysBetween(finalStartDate, predEndDate) > 0) {
+          finalStartDate = predEndDate; // Force it to start after predecessor ends
+        }
+      }
+    }
+
     const newTask = {
       id: generateId(),
       name: trimmedName,
-      startDate: newTaskDate,
+      startDate: finalStartDate,
       duration: Math.max(parseInt(newTaskDuration) || 1, 1), // minimum 1 day
       color: getTaskColor(data.tasks.length), // auto-pick next color
       dependsOn: newTaskDependency || null,
@@ -719,7 +748,16 @@ export default function TimelineBoard({ data, onDataChange }) {
               <select
                 className={`${styles.addInput} ${styles.addInputSelect}`}
                 value={newTaskDependency}
-                onChange={(e) => setNewTaskDependency(e.target.value)}
+                onChange={(e) => {
+                  const depId = e.target.value;
+                  setNewTaskDependency(depId);
+                  if (depId) {
+                    const predecessor = data.tasks.find(t => t.id === depId);
+                    if (predecessor) {
+                      setNewTaskDate(addDays(predecessor.startDate, predecessor.duration));
+                    }
+                  }
+                }}
                 aria-label="Depends on task"
               >
                 <option value="">None</option>
@@ -802,7 +840,21 @@ export default function TimelineBoard({ data, onDataChange }) {
                 <select
                   className={styles.addInput}
                   value={editFormState.dependsOn}
-                  onChange={e => setEditFormState({ ...editFormState, dependsOn: e.target.value })}
+                  onChange={e => {
+                    const depId = e.target.value;
+                    let newStartDate = editFormState.startDate;
+                    if (depId) {
+                      const predecessor = data.tasks.find(t => t.id === depId);
+                      if (predecessor) {
+                        newStartDate = addDays(predecessor.startDate, predecessor.duration);
+                      }
+                    }
+                    setEditFormState({ 
+                      ...editFormState, 
+                      dependsOn: depId,
+                      startDate: newStartDate
+                    });
+                  }}
                 >
                   <option value="">None</option>
                   {data.tasks.filter(t => t.id !== editingTask.id).map(t => (
