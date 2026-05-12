@@ -49,40 +49,60 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     setIsRenaming(false);
   };
 
-  // Pre-defined visually appealing bar layouts for the abstract preview
-  const ABSTRACT_BARS = useMemo(() => [
-    { w: 40, x: 0 },
-    { w: 65, x: 10 },
-    { w: 35, x: 45 },
-    { w: 55, x: 20 },
-    { w: 80, x: 5 },
-    { w: 45, x: 35 },
-    { w: 50, x: 50 },
-    { w: 70, x: 0 },
-  ], []);
+  const [actualTasks, setActualTasks] = useState(() => {
+    if (typeof window === 'undefined' || timeline.taskCount === 0) return [];
+    try {
+      const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
+      if (raw) return JSON.parse(raw).tasks || [];
+    } catch (e) {}
+    return [];
+  });
 
-  // Generate an abstract, beautiful representation of timeline density
+  // Re-fetch if taskCount changes via props
+  useEffect(() => {
+    if (timeline.taskCount > 0) {
+      try {
+        const raw = localStorage.getItem(`cascado_data_${timeline.id}`);
+        if (raw) setActualTasks(JSON.parse(raw).tasks || []);
+      } catch (e) {}
+    } else {
+      setActualTasks([]);
+    }
+  }, [timeline.id, timeline.taskCount]);
+
+  // Concept 1: Windowed Gantt
   const bars = useMemo(() => {
-    if (timeline.taskCount === 0) return [];
+    if (actualTasks.length === 0) return [];
+
+    const tasks = actualTasks.slice(0, 8); // Max 8 bars in preview
     
-    // Seed from ID so the pattern is stable for a given timeline
-    const seed = timeline.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-    
-    // Show up to 6 lines to represent density without overcrowding
-    const barCount = Math.min(timeline.taskCount, 6); 
-    
-    return Array.from({ length: barCount }, (_, i) => {
-      // Pick a layout deterministically but staggered based on seed and index
-      const layoutIdx = (seed + i * 7) % ABSTRACT_BARS.length;
-      const layout = ABSTRACT_BARS[layoutIdx];
+    // Find absolute min date
+    let minTime = Infinity;
+    tasks.forEach(t => {
+      const start = new Date(t.date).getTime();
+      if (start < minTime) minTime = start;
+    });
+
+    // Fixed window of 30 days (in milliseconds)
+    const windowSpan = 30 * 24 * 60 * 60 * 1000;
+
+    return tasks.map((t, i) => {
+      const start = new Date(t.date).getTime();
+      const durationMs = t.duration * 24 * 60 * 60 * 1000;
       
+      const left = ((start - minTime) / windowSpan) * 100;
+      let width = (durationMs / windowSpan) * 100;
+      
+      // Ensure very short tasks are still visible (min 3% width)
+      width = Math.max(width, 3);
+
       return {
-        width: `${layout.w}%`,
-        marginLeft: `${layout.x}%`,
+        width: `${width}%`,
+        marginLeft: `${left}%`,
         background: TASK_COLORS[i % TASK_COLORS.length],
       };
     });
-  }, [timeline.id, timeline.taskCount, ABSTRACT_BARS]);
+  }, [actualTasks]);
 
   return (
     <div

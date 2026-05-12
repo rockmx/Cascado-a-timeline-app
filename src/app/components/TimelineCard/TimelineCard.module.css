@@ -82,6 +82,7 @@
   margin-top: 14px;
   flex: 1;
   justify-content: center;
+  overflow: hidden;
 }
 
 .bar {
