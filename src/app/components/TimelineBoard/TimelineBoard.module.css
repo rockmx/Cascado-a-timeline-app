@@ -106,6 +106,44 @@
   animation: taskBarIn 0.25s ease both;
 }
 
+/* ── Bar Shape Variants ── */
+.barShape_rounded { border-radius: 6px; }      /* default */
+.barShape_sharp   { border-radius: 2px; }
+.barShape_pill    { border-radius: 999px; }
+
+/* ── Bar Height Variants ── */
+.barHeight_compact      { height: 24px; font-size: 0.75rem; }
+.barHeight_normal       { height: 32px; }  /* default */
+.barHeight_comfortable  { height: 42px; font-size: 1rem; }
+
+/* ── Label above the bar (instead of inside) ── */
+.labelAbove {
+  overflow: visible;
+}
+.labelAbove .taskName {
+  position: absolute;
+  top: -20px;
+  left: 0;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* ── Duration label (e.g. "5d") shown at right side of bar ── */
+.durationLabel {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 600;
+  opacity: 0.7;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── Grid border style variants ── */
+.gridLineDashed { border-right-style: dashed; }
+.gridLineNone   { border-right: none; }
+
 /* Entrance: bar slides in from left with a fade */
 @keyframes taskBarIn {
   from { opacity: 0; transform: translateX(-12px); }
@@ -361,6 +399,10 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
 }
 
+.bulkModalContent {
+  max-width: 760px;
+}
+
 .modalContent h3 {
   margin: 0 0 12px 0;
   font-size: 1.1rem;
@@ -372,6 +414,145 @@
   color: var(--text-secondary);
   line-height: 1.5;
   margin: 0 0 24px 0;
+}
+
+.modalHint {
+  margin-bottom: 14px;
+}
+
+.bulkForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bulkTextarea {
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  outline: none;
+  padding: 12px;
+}
+
+.bulkTextarea:focus {
+  border-color: var(--accent);
+}
+
+.bulkControls {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr);
+  gap: 12px;
+}
+
+.bulkSummary {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.bulkPreviewTable {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+}
+
+.bulkPreviewHeader,
+.bulkPreviewRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 90px minmax(130px, 0.7fr) 90px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+}
+
+.bulkPreviewHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--surface-border);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.bulkPreviewRow {
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.bulkPreviewRow:last-child {
+  border-bottom: none;
+}
+
+.bulkPreviewRowInvalid {
+  background: rgba(248, 81, 73, 0.08);
+}
+
+.bulkRowStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.bulkStatusIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(63, 185, 80, 0.14);
+  color: var(--accent-green);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.bulkPreviewRowInvalid .bulkRowStatus,
+.bulkWarning {
+  color: var(--danger);
+}
+
+.bulkPreviewRowInvalid .bulkStatusIcon {
+  background: rgba(248, 81, 73, 0.14);
+  color: var(--danger);
+}
+
+.bulkRemoveBtn {
+  background: transparent;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.78rem;
+  padding: 7px 10px;
+  transition: background var(--transition), color var(--transition);
+}
+
+.bulkRemoveBtn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.bulkWarning {
+  border: 1px solid rgba(248, 81, 73, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(248, 81, 73, 0.08);
+  font-size: 0.82rem;
+  padding: 9px 10px;
 }
 
 .modalActions {

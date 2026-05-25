@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { today, addDays, getTaskColor, generateId, daysBetween, isWeekend } from '../../lib/utils';
 import DependencyOverlay from './DependencyOverlay';
+import BulkTaskImport from './BulkTaskImport';
 import styles from './TimelineBoard.module.css';
 
 // ─── Constants ───────────────────────────────────────────────────────
@@ -72,6 +73,22 @@ function getDateRange(tasks) {
   return { startDate, totalDays };
 }
 
+function getDownstreamTasks(taskId, tasksArray, visited = new Set()) {
+  let downstream = [];
+  for (const task of tasksArray) {
+    const isDependent = Array.isArray(task.dependsOn)
+      ? task.dependsOn.includes(taskId)
+      : task.dependsOn === taskId;
+
+    if (isDependent && !visited.has(task.id)) {
+      visited.add(task.id);
+      downstream.push(task);
+      downstream = downstream.concat(getDownstreamTasks(task.id, tasksArray, visited));
+    }
+  }
+  return downstream;
+}
+
 // ─── TaskBar Component ───────────────────────────────────────────────
 
 /**
@@ -80,7 +97,7 @@ function getDateRange(tasks) {
  * Handles:
  * - US-06: Drag left/right to reschedule
  * - US-07: Drag right edge to resize (change duration)
- * - US-08: Double-click to inline edit the name
+ * - US-08: Click the name or press Enter to inline edit the name
  * - US-09: Click ✕ to delete
  *
  * @param {Object} props
@@ -90,18 +107,14 @@ function getDateRange(tasks) {
  * @param {Function} props.onDelete - Called with (taskId) to delete the task
  * @param {number} props.dayWidth - The current zoom level in pixels per day
  */
-function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMenu, dayWidth }) {
+function TaskBar({ task, gridStart, onUpdate, onDelete, onContextMenu, dayWidth,
+  barShape = 'rounded', barHeight = 'normal', labelPosition = 'inside', showDurationLabel = false }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(task.name);
   const [isDragging, setIsDragging] = useState(false);
   const [isExiting, setIsExiting] = useState(false); // For exit animation (US-09)
   const [dragPreview, setDragPreview] = useState(null); // Local state during drag to prevent grid jumping
   const inputRef = useRef(null);
-  const barRef = useRef(null);
-
-  // Keep editValue in sync if the task name changes from outside
-  // (e.g., undo/redo or another component renames it).
-  useEffect(() => { setEditValue(task.name); }, [task.name]);
 
   // Position and width calculated from dates:
   // We use dragPreview if the user is currently dragging, otherwise the saved task data.
@@ -110,6 +123,11 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
 
   const leftPx = daysBetween(gridStart, displayStart) * dayWidth;
   const widthPx = Math.max(displayDuration * dayWidth, dayWidth);
+
+  const startEditing = () => {
+    setEditValue(task.name);
+    setIsEditing(true);
+  };
 
   // Focus the input when entering edit mode
   useEffect(() => {
@@ -148,7 +166,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
     // Enter key starts editing the name
     if (e.key === 'Enter') {
       e.preventDefault();
-      setIsEditing(true);
+      startEditing();
     }
   };
 
@@ -294,8 +312,14 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
 
   return (
     <div
-      ref={barRef}
-      className={`${styles.taskBar} ${isDragging ? styles.taskBarDragging : ''} ${isExiting ? styles.taskBarExiting : ''}`}
+      className={`
+        ${styles.taskBar}
+        ${styles[`barShape_${barShape}`] || ''}
+        ${styles[`barHeight_${barHeight}`] || ''}
+        ${labelPosition === 'above' ? styles.labelAbove : ''}
+        ${isDragging ? styles.taskBarDragging : ''}
+        ${isExiting ? styles.taskBarExiting : ''}
+      `}
       style={{
         left: `${leftPx}px`,
         width: `${widthPx}px`,
@@ -317,7 +341,7 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
 
       {/* Task name or edit input (US-08) */}
       {/* Single-click on the name text starts inline editing */}
-      {isEditing ? (
+          {isEditing ? (
         <input
           ref={inputRef}
           className={styles.taskNameInput}
@@ -333,11 +357,16 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
       ) : (
         <span
           className={styles.taskName}
-          onClick={(e) => { e.stopPropagation(); setIsEditing(true); }}
+          onClick={(e) => { e.stopPropagation(); startEditing(); }}
           onMouseDown={(e) => e.stopPropagation()} // Don't trigger drag when clicking name
         >
           {task.name}
         </span>
+      )}
+
+      {/* Duration label on the bar (optional) */}
+      {showDurationLabel && !isEditing && (
+        <span className={styles.durationLabel}>{task.duration}d</span>
       )}
 
       {/* Right Resize Handle */}
@@ -360,11 +389,20 @@ function TaskBar({ task, gridStart, onUpdate, onDelete, onEditClick, onContextMe
  * @param {Object} props.data - The timeline data ({ tasks: [...] })
  * @param {Function} props.onDataChange - Called with the updated data object
  */
-export default function TimelineBoard({ data, onDataChange }) {
+export default function TimelineBoard({ data, onDataChange, dayWidth = 40, settings = {} }) {
+  // Merge with safe defaults so the component never crashes on missing keys
+  const s = {
+    showWeekends: true, showDependencyLines: true, showTodayMarker: true,
+    columnBorderStyle: 'solid', barShape: 'rounded', barHeight: 'normal',
+    labelPosition: 'inside', showDurationLabel: false, defaultDuration: 3,
+    workingDaysMode: false, dateDisplayFormat: 'short',
+    ...settings,
+  };
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showBulkAdd, setShowBulkAdd] = useState(false);
   const [newTaskName, setNewTaskName] = useState('');
   const [newTaskDate, setNewTaskDate] = useState(today());
-  const [newTaskDuration, setNewTaskDuration] = useState(3);
+  const [newTaskDuration, setNewTaskDuration] = useState(s.defaultDuration);
   const [newTaskDependency, setNewTaskDependency] = useState('');
   const nameInputRef = useRef(null);
 
@@ -391,11 +429,12 @@ export default function TimelineBoard({ data, onDataChange }) {
     [data.tasks]
   );
 
-  // Generate an array of date strings for the column headers
-  const columns = useMemo(
-    () => Array.from({ length: totalDays }, (_, i) => addDays(gridStart, i)),
-    [gridStart, totalDays]
-  );
+  // Generate an array of date strings, filtering out weekends if workingDaysMode is on
+  const columns = useMemo(() => {
+    const all = Array.from({ length: totalDays }, (_, i) => addDays(gridStart, i));
+    // In working days mode, weekend columns are hidden entirely
+    return s.workingDaysMode ? all.filter(d => !isWeekend(d)) : all;
+  }, [gridStart, totalDays, s.workingDaysMode]);
 
   const todayStr = today();
 
@@ -405,29 +444,6 @@ export default function TimelineBoard({ data, onDataChange }) {
       nameInputRef.current.focus();
     }
   }, [showAddForm]);
-
-  // ── Helper: Find Downstream Tasks (The Cascade Tree) ──
-  // This is a recursive function that finds all tasks that depend on the given taskId,
-  // plus all tasks that depend on THOSE tasks, all the way down the chain.
-  // We use a `visited` Set as a safety mechanism: if the user somehow creates a circular
-  // dependency (A -> B -> A), the Set prevents an infinite loop from crashing the browser.
-  const getDownstreamTasks = useCallback((taskId, tasksArray, visited = new Set()) => {
-    let downstream = [];
-    for (const t of tasksArray) {
-      // Check if taskId is in the dependencies (handle both string and array for backward compat)
-      const isDependent = Array.isArray(t.dependsOn) 
-        ? t.dependsOn.includes(taskId)
-        : t.dependsOn === taskId;
-
-      if (isDependent && !visited.has(t.id)) {
-        visited.add(t.id);
-        downstream.push(t);
-        // Recursively find the children of this child and add them to the array
-        downstream = downstream.concat(getDownstreamTasks(t.id, tasksArray, visited));
-      }
-    }
-    return downstream;
-  }, []);
 
   // ── Update a single task by its ID (US-06, US-07, US-08) ──
   // We use `useCallback` so this function reference stays the same between renders.
@@ -521,7 +537,7 @@ export default function TimelineBoard({ data, onDataChange }) {
         t.id === taskId ? { ...t, ...changes } : t
       ),
     }));
-  }, [data.tasks, onDataChange, getDownstreamTasks]);
+  }, [data.tasks, onDataChange]);
 
   // ── Handle Cascade Confirmation (US-12) ──
   // This runs if the user clicks "Yes, Auto-Shift" in the warning modal.
@@ -652,6 +668,21 @@ export default function TimelineBoard({ data, onDataChange }) {
     setShowAddForm(false);
   };
 
+  const handleBulkAddTasks = (tasksToAdd) => {
+    onDataChange(prev => ({
+      ...prev,
+      tasks: [...prev.tasks, ...tasksToAdd],
+    }));
+  };
+
+  const bulkTaskModal = showBulkAdd && (
+    <BulkTaskImport
+      tasks={data.tasks}
+      onAddTasks={handleBulkAddTasks}
+      onClose={() => setShowBulkAdd(false)}
+    />
+  );
+
   // ── Empty state ──
   if (data.tasks.length === 0 && !showAddForm) {
     return (
@@ -665,7 +696,11 @@ export default function TimelineBoard({ data, onDataChange }) {
           <button className={styles.addBtn} onClick={() => setShowAddForm(true)}>
             + Add Task
           </button>
+          <button className={styles.addBtn} onClick={() => setShowBulkAdd(true)}>
+            Paste Tasks
+          </button>
         </div>
+        {bulkTaskModal}
       </div>
     );
   }
@@ -677,8 +712,13 @@ export default function TimelineBoard({ data, onDataChange }) {
       {/* ── Date header row ── */}
       <div className={styles.dateHeader} style={{ width: `${gridWidth}px` }}>
         {columns.map((dateStr) => (
+          <div
             key={dateStr}
-            className={`${styles.dateCell} ${dateStr === todayStr ? styles.dateCellToday : ''} ${isWeekend(dateStr) ? styles.dateCellWeekend : ''}`}
+            className={`
+              ${styles.dateCell}
+              ${s.showTodayMarker && dateStr === todayStr ? styles.dateCellToday : ''}
+              ${!s.workingDaysMode && isWeekend(dateStr) ? styles.dateCellWeekend : ''}
+            `}
             style={{ width: `${dayWidth}px` }}
           >
             {/* 
@@ -702,14 +742,22 @@ export default function TimelineBoard({ data, onDataChange }) {
           {columns.map((dateStr) => (
             <div
               key={dateStr}
-              className={`${styles.gridLine} ${dateStr === todayStr ? styles.gridLineToday : ''} ${isWeekend(dateStr) ? styles.gridLineWeekend : ''}`}
+              className={`
+                ${styles.gridLine}
+                ${s.showTodayMarker && dateStr === todayStr ? styles.gridLineToday : ''}
+                ${!s.workingDaysMode && isWeekend(dateStr) ? styles.gridLineWeekend : ''}
+                ${s.columnBorderStyle === 'dashed' ? styles.gridLineDashed : ''}
+                ${s.columnBorderStyle === 'none' ? styles.gridLineNone : ''}
+              `}
               style={{ width: `${dayWidth}px` }}
             />
           ))}
         </div>
 
-        {/* ── Dependency Lines Overlay (US-10) ── */}
-        <DependencyOverlay tasks={data.tasks} gridStart={gridStart} dayWidth={dayWidth} />
+        {/* Dependency overlay — hidden if user toggles it off */}
+        {s.showDependencyLines && (
+          <DependencyOverlay tasks={data.tasks} gridStart={gridStart} dayWidth={dayWidth} />
+        )}
 
         {/* One row per task */}
         {data.tasks.map((task) => (
@@ -718,18 +766,12 @@ export default function TimelineBoard({ data, onDataChange }) {
               task={task}
               gridStart={gridStart}
               dayWidth={dayWidth}
+              barShape={s.barShape}
+              barHeight={s.barHeight}
+              labelPosition={s.labelPosition}
+              showDurationLabel={s.showDurationLabel}
               onUpdate={handleUpdateTask}
               onDelete={handleDeleteTask}
-              onEditClick={() => {
-                setEditingTask(task);
-                setEditFormState({
-                  name: task.name,
-                  startDate: task.startDate,
-                  duration: task.duration,
-                  color: task.color,
-                  dependsOn: task.dependsOn || ''
-                });
-              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setContextMenu({
@@ -812,11 +854,18 @@ export default function TimelineBoard({ data, onDataChange }) {
             </button>
           </form>
         ) : (
-          <button className={styles.addBtn} onClick={() => setShowAddForm(true)}>
-            + Add Task
-          </button>
+          <>
+            <button className={styles.addBtn} onClick={() => setShowAddForm(true)}>
+              + Add Task
+            </button>
+            <button className={styles.addBtn} onClick={() => setShowBulkAdd(true)}>
+              Paste Tasks
+            </button>
+          </>
         )}
       </div>
+
+      {bulkTaskModal}
 
       {/* ── Cascade Warning Modal (US-11) ── */}
       {cascadePrompt && (

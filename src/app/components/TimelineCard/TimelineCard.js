@@ -50,31 +50,16 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     setIsRenaming(false);
   };
 
-  // We need the actual task data to draw the mini Gantt chart.
-  // The Dashboard only provides "metadata" (name, taskCount) via props, 
-  // so we fetch the full task array directly from localStorage.
-  const [actualTasks, setActualTasks] = useState(() => {
+  // The Dashboard card only receives timeline metadata, so it reads the task
+  // data from localStorage to draw a small preview chart.
+  const actualTasks = useMemo(() => {
     if (timeline.taskCount === 0) return [];
-    
-    // We use safeGetItem to prevent errors during Server-Side Rendering (SSR)
+
     const raw = safeGetItem(`cascado_data_${timeline.id}`);
     if (raw) {
       try { return JSON.parse(raw).tasks || []; } catch (e) { return []; }
     }
     return [];
-  });
-
-  // If the taskCount prop changes (e.g., user added a task in the editor and came back),
-  // we re-fetch the data to keep the preview up to date.
-  useEffect(() => {
-    if (timeline.taskCount > 0) {
-      const raw = safeGetItem(`cascado_data_${timeline.id}`);
-      if (raw) {
-        try { setActualTasks(JSON.parse(raw).tasks || []); } catch (e) { setActualTasks([]); }
-      }
-    } else {
-      setActualTasks([]);
-    }
   }, [timeline.id, timeline.taskCount]);
 
   // Concept 1: Windowed Gantt Chart (The "Magnifying Glass")
@@ -91,7 +76,7 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     // This will be the "0%" left edge of our window.
     let minTime = Infinity;
     tasks.forEach(t => {
-      const start = new Date(t.date).getTime();
+      const start = new Date(t.startDate).getTime();
       if (start < minTime) minTime = start;
     });
 
@@ -101,7 +86,7 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
 
     // Step 3: Map each task to a CSS percentage layout
     return tasks.map((t, i) => {
-      const start = new Date(t.date).getTime();
+      const start = new Date(t.startDate).getTime();
       const durationMs = t.duration * 24 * 60 * 60 * 1000;
       
       // Calculate how far from the very beginning this task starts, as a percentage of 30 days.

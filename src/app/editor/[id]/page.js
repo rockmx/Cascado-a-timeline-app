@@ -10,37 +10,47 @@ import styles from './editor.module.css';
 
 /**
  * Editor page — the main timeline editing screen.
- *
- * Loads the task data for the given timeline ID from localStorage,
+ * Loads task data and per-timeline settings from localStorage,
  * renders the TimelineBoard, and auto-saves on every change.
  */
 export default function EditorPage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id;
-  const { data, setData, loaded } = useTimelineData(id);
-  const { timelines, renameTimeline, updateMeta, loaded: indexLoaded } = useTimelineIndex();
-  
+  const { data, setData, loaded, updateSettings } = useTimelineData(id);
+  const { timelines, renameTimeline, loaded: indexLoaded } = useTimelineIndex();
+
   const timelineMeta = timelines.find(t => t.id === id);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const inputRef = useRef(null);
   const boardRef = useRef(null);
-  const [zoom, setZoom] = useState('days'); // 'days', 'weeks', or 'months'
 
-  // Keep rename value in sync
+  // Settings modal open/close state
+  const [showSettings, setShowSettings] = useState(false);
+
+  // ── Global theme (persists across all pages) ──
+  const [globalTheme, setGlobalTheme] = useState('sleek');
+  useEffect(() => {
+    const saved = localStorage.getItem('cascado_global_theme') || 'sleek';
+    setGlobalTheme(saved);
+  }, []);
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', globalTheme);
+    localStorage.setItem('cascado_global_theme', globalTheme);
+  }, [globalTheme]);
+  const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
+
+  // ── Rename ──
   useEffect(() => {
     if (timelineMeta) setRenameValue(timelineMeta.name);
   }, [timelineMeta]);
-
-  // Focus input when editing starts
   useEffect(() => {
     if (isRenaming && inputRef.current) {
       inputRef.current.focus();
       inputRef.current.select();
     }
   }, [isRenaming]);
-
   const submitRename = () => {
     const trimmed = renameValue.trim();
     if (trimmed && timelineMeta && trimmed !== timelineMeta.name) {
@@ -51,36 +61,28 @@ export default function EditorPage() {
     setIsRenaming(false);
   };
 
-  const [globalTheme, setGlobalTheme] = useState('sleek');
+  // ── Zoom: manual slider + quick-jump presets ──
+  // dayWidth comes from the per-timeline settings now
+  const settings = data.settings || {};
+  const dayWidth = settings.dayWidth ?? 40;
 
-  // Load global theme on mount
-  useEffect(() => {
-    const saved = localStorage.getItem('cascado_global_theme') || 'sleek';
-    setGlobalTheme(saved);
-  }, []);
+  const setDayWidth = (val) => updateSettings({ dayWidth: Number(val) });
+  const applyZoomPreset = (preset) => {
+    if (preset === 'days')   setDayWidth(40);
+    if (preset === 'weeks')  setDayWidth(12);
+    if (preset === 'months') setDayWidth(4);
+  };
 
-  // Sync theme to document element
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', globalTheme);
-    localStorage.setItem('cascado_global_theme', globalTheme);
-  }, [globalTheme]);
-
-  const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
-
-  const dayWidth = zoom === 'days' ? 40 : zoom === 'weeks' ? 12 : 4;
-
+  // ── Snapshot export ──
   const handleSnapshot = async () => {
     if (!boardRef.current) return;
-    
     try {
-      // We want to capture the board including the background grid
       const canvas = await html2canvas(boardRef.current, {
-        backgroundColor: null, // respect transparency
-        scale: 2, // high quality
+        backgroundColor: null,
+        scale: 2,
         logging: false,
-        useCORS: true
+        useCORS: true,
       });
-      
       const link = document.createElement('a');
       link.download = `${timelineMeta?.name || 'timeline'}-snapshot.png`;
       link.href = canvas.toDataURL('image/png');
@@ -99,10 +101,21 @@ export default function EditorPage() {
     );
   }
 
+  // Active zoom preset name for button highlighting
+  const activePreset = dayWidth >= 30 ? 'days' : dayWidth >= 8 ? 'weeks' : 'months';
+
+  // Branding
+  const emoji = settings.timelineEmoji || '📋';
+  const titleFont = settings.titleFont || 'Inter';
+  const headerAccent = settings.headerAccentColor;
+
   return (
     <div className={styles.editor}>
       {/* ── Control Panel ── */}
-      <header className={styles.controlPanel}>
+      <header
+        className={styles.controlPanel}
+        style={headerAccent ? { borderBottom: `2px solid ${headerAccent}` } : undefined}
+      >
         <div className={styles.controlLeft}>
           <button
             className={styles.actionBtn}
@@ -111,24 +124,31 @@ export default function EditorPage() {
           >
             ← Back
           </button>
+
+          {/* Timeline emoji badge */}
+          <span className={styles.timelineEmoji} title="Timeline icon">{emoji}</span>
+
+          {/* Editable title */}
           {isRenaming ? (
             <input
               ref={inputRef}
               className={styles.titleInput}
+              style={{ fontFamily: titleFont }}
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               onBlur={submitRename}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') submitRename();
-                if (e.key === 'Escape') { 
-                  setRenameValue(timelineMeta?.name || ''); 
-                  setIsRenaming(false); 
+                if (e.key === 'Escape') {
+                  setRenameValue(timelineMeta?.name || '');
+                  setIsRenaming(false);
                 }
               }}
             />
           ) : (
-            <h1 
-              className={styles.editorTitle} 
+            <h1
+              className={styles.editorTitle}
+              style={{ fontFamily: titleFont }}
               onClick={() => setIsRenaming(true)}
               title="Click to rename timeline"
             >
@@ -136,31 +156,47 @@ export default function EditorPage() {
             </h1>
           )}
         </div>
+
         <div className={styles.controlRight}>
+          {/* Zoom presets */}
           <div className={styles.zoomControls}>
-            <button 
-              className={`${styles.zoomBtn} ${zoom === 'days' ? styles.zoomBtnActive : ''}`}
-              onClick={() => setZoom('days')}
-            >
-              Days
-            </button>
-            <button 
-              className={`${styles.zoomBtn} ${zoom === 'weeks' ? styles.zoomBtnActive : ''}`}
-              onClick={() => setZoom('weeks')}
-            >
-              Weeks
-            </button>
-            <button 
-              className={`${styles.zoomBtn} ${zoom === 'months' ? styles.zoomBtnActive : ''}`}
-              onClick={() => setZoom('months')}
-            >
-              Months
-            </button>
+            {['days', 'weeks', 'months'].map(preset => (
+              <button
+                key={preset}
+                className={`${styles.zoomBtn} ${activePreset === preset ? styles.zoomBtnActive : ''}`}
+                onClick={() => applyZoomPreset(preset)}
+              >
+                {preset.charAt(0).toUpperCase() + preset.slice(1)}
+              </button>
+            ))}
           </div>
+
+          {/* Manual zoom slider */}
+          <div className={styles.zoomSliderWrap} title={`${dayWidth}px / day`}>
+            <span className={styles.zoomSliderIcon}>🔍</span>
+            <input
+              type="range"
+              min="3"
+              max="80"
+              step="1"
+              value={dayWidth}
+              onChange={(e) => setDayWidth(e.target.value)}
+              className={styles.zoomSlider}
+              aria-label="Timeline zoom level"
+            />
+          </div>
+
           <button className={styles.actionBtn} onClick={toggleTheme}>
             Switch Theme
           </button>
-          <button 
+          <button
+            className={`${styles.actionBtn} ${styles.settingsBtn}`}
+            onClick={() => setShowSettings(true)}
+            aria-label="Open timeline settings"
+          >
+            ⚙️ Settings
+          </button>
+          <button
             className={`${styles.actionBtn} ${styles.primaryBtn}`}
             onClick={handleSnapshot}
           >
@@ -169,13 +205,255 @@ export default function EditorPage() {
         </div>
       </header>
 
-      {/* ── Timeline Board (US-05 through US-09) ── */}
+      {/* ── Timeline Board ── */}
       <div ref={boardRef} className={styles.boardWrapper}>
-        <TimelineBoard data={data} onDataChange={setData} dayWidth={dayWidth} />
+        <TimelineBoard
+          data={data}
+          onDataChange={setData}
+          dayWidth={dayWidth}
+          settings={settings}
+        />
       </div>
 
-      {/* ── Help Button (US-27) ── */}
+      {/* ── Settings Floating Modal ── */}
+      {showSettings && (
+        <SettingsModal
+          settings={settings}
+          onChange={updateSettings}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {/* ── Help Button ── */}
       <HelpButton />
+    </div>
+  );
+}
+
+// ─── Settings Floating Modal Component ───────────────────────────────────────
+
+/**
+ * A floating modal with three tabs: Appearance, Grid, and Behavior.
+ * All changes are applied instantly via onChange (no Save button needed).
+ */
+function SettingsModal({ settings, onChange, onClose }) {
+  const [tab, setTab] = useState('appearance');
+
+  const s = settings;
+  const set = (key, val) => onChange({ [key]: val });
+
+  return (
+    <div className={styles.settingsOverlay} onClick={onClose}>
+      <div className={styles.settingsModal} onClick={e => e.stopPropagation()}>
+
+        {/* Header */}
+        <div className={styles.settingsHeader}>
+          <h2 className={styles.settingsTitle}>Timeline Settings</h2>
+          <button className={styles.settingsClose} onClick={onClose} aria-label="Close settings">✕</button>
+        </div>
+
+        {/* Tab bar */}
+        <div className={styles.settingsTabs}>
+          {['appearance', 'grid', 'behavior'].map(t => (
+            <button
+              key={t}
+              className={`${styles.settingsTab} ${tab === t ? styles.settingsTabActive : ''}`}
+              onClick={() => setTab(t)}
+            >
+              {t.charAt(0).toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab Content */}
+        <div className={styles.settingsBody}>
+
+          {/* ── Appearance Tab ── */}
+          {tab === 'appearance' && (
+            <div className={styles.settingsSection}>
+              <SettingsLabel>Timeline Icon</SettingsLabel>
+              <input
+                className={styles.settingsInput}
+                type="text"
+                value={s.timelineEmoji || '📋'}
+                onChange={e => set('timelineEmoji', e.target.value)}
+                maxLength={2}
+                style={{ width: 60, textAlign: 'center', fontSize: '1.4rem' }}
+              />
+
+              <SettingsLabel>Title Font</SettingsLabel>
+              <select
+                className={styles.settingsSelect}
+                value={s.titleFont || 'Inter'}
+                onChange={e => set('titleFont', e.target.value)}
+              >
+                {['Inter', 'Roboto Mono', 'Outfit', 'Playfair Display', 'Space Grotesk'].map(f => (
+                  <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>
+                ))}
+              </select>
+
+              <SettingsLabel>Header Accent Color</SettingsLabel>
+              <div className={styles.colorRow}>
+                <input
+                  type="color"
+                  className={styles.colorPicker}
+                  value={s.headerAccentColor || '#2f81f7'}
+                  onChange={e => set('headerAccentColor', e.target.value)}
+                />
+                <button className={styles.clearBtn} onClick={() => set('headerAccentColor', null)}>Clear</button>
+              </div>
+
+              <div className={styles.divider} />
+
+              <SettingsLabel>Task Bar Shape</SettingsLabel>
+              <ToggleGroup
+                value={s.barShape || 'rounded'}
+                options={[
+                  { value: 'rounded', label: 'Rounded' },
+                  { value: 'sharp',   label: 'Sharp' },
+                  { value: 'pill',    label: 'Pill' },
+                ]}
+                onChange={v => set('barShape', v)}
+              />
+
+              <SettingsLabel>Task Bar Height</SettingsLabel>
+              <ToggleGroup
+                value={s.barHeight || 'normal'}
+                options={[
+                  { value: 'compact',     label: 'Compact' },
+                  { value: 'normal',      label: 'Normal' },
+                  { value: 'comfortable', label: 'Comfortable' },
+                ]}
+                onChange={v => set('barHeight', v)}
+              />
+
+              <SettingsLabel>Label Position</SettingsLabel>
+              <ToggleGroup
+                value={s.labelPosition || 'inside'}
+                options={[
+                  { value: 'inside', label: 'Inside Bar' },
+                  { value: 'above',  label: 'Above Bar' },
+                ]}
+                onChange={v => set('labelPosition', v)}
+              />
+
+              <SettingsRow label="Show duration on bar">
+                <Toggle checked={s.showDurationLabel} onChange={v => set('showDurationLabel', v)} />
+              </SettingsRow>
+            </div>
+          )}
+
+          {/* ── Grid Tab ── */}
+          {tab === 'grid' && (
+            <div className={styles.settingsSection}>
+              <SettingsRow label="Show weekends">
+                <Toggle checked={s.showWeekends !== false} onChange={v => set('showWeekends', v)} />
+              </SettingsRow>
+              <SettingsRow label="Show dependency lines">
+                <Toggle checked={s.showDependencyLines !== false} onChange={v => set('showDependencyLines', v)} />
+              </SettingsRow>
+              <SettingsRow label="Show today marker">
+                <Toggle checked={s.showTodayMarker !== false} onChange={v => set('showTodayMarker', v)} />
+              </SettingsRow>
+
+              <SettingsLabel>Column Border Style</SettingsLabel>
+              <ToggleGroup
+                value={s.columnBorderStyle || 'solid'}
+                options={[
+                  { value: 'solid',  label: 'Solid' },
+                  { value: 'dashed', label: 'Dashed' },
+                  { value: 'none',   label: 'None' },
+                ]}
+                onChange={v => set('columnBorderStyle', v)}
+              />
+            </div>
+          )}
+
+          {/* ── Behavior Tab ── */}
+          {tab === 'behavior' && (
+            <div className={styles.settingsSection}>
+              <SettingsLabel>Default Task Duration (days)</SettingsLabel>
+              <input
+                type="number"
+                className={styles.settingsInput}
+                min={1} max={90}
+                value={s.defaultDuration ?? 3}
+                onChange={e => set('defaultDuration', Number(e.target.value))}
+                style={{ width: 80 }}
+              />
+
+              <SettingsRow label="Working days mode (hide weekends & skip in counts)">
+                <Toggle checked={s.workingDaysMode} onChange={v => set('workingDaysMode', v)} />
+              </SettingsRow>
+
+              <SettingsLabel>Week starts on</SettingsLabel>
+              <ToggleGroup
+                value={s.weekStartsOn || 'monday'}
+                options={[
+                  { value: 'monday', label: 'Monday' },
+                  { value: 'sunday', label: 'Sunday' },
+                ]}
+                onChange={v => set('weekStartsOn', v)}
+              />
+
+              <SettingsLabel>Date Display Format</SettingsLabel>
+              <ToggleGroup
+                value={s.dateDisplayFormat || 'short'}
+                options={[
+                  { value: 'short',   label: 'Mon 5' },
+                  { value: 'medium',  label: 'May 5' },
+                  { value: 'numeric', label: '05/05' },
+                ]}
+                onChange={v => set('dateDisplayFormat', v)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Small reusable UI atoms ──
+
+function SettingsLabel({ children }) {
+  return <div className={styles.settingsLabel}>{children}</div>;
+}
+
+function SettingsRow({ label, children }) {
+  return (
+    <div className={styles.settingsRow}>
+      <span className={styles.settingsRowLabel}>{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Toggle({ checked, onChange }) {
+  return (
+    <button
+      className={`${styles.toggle} ${checked ? styles.toggleOn : ''}`}
+      onClick={() => onChange(!checked)}
+      aria-pressed={checked}
+      role="switch"
+    >
+      <span className={styles.toggleThumb} />
+    </button>
+  );
+}
+
+function ToggleGroup({ options, value, onChange }) {
+  return (
+    <div className={styles.toggleGroup}>
+      {options.map(opt => (
+        <button
+          key={opt.value}
+          className={`${styles.toggleGroupBtn} ${value === opt.value ? styles.toggleGroupBtnActive : ''}`}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.label}
+        </button>
+      ))}
     </div>
   );
 }

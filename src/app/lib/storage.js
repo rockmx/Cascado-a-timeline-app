@@ -6,6 +6,40 @@ import { generateId } from './utils';
 const TL_INDEX_KEY = 'cascado_index';
 const TL_DATA_PREFIX = 'cascado_data_';
 
+// ─── Default Settings (Per-Timeline) ────────────────────────────────
+/**
+ * Every timeline starts with these defaults.
+ * All settings are stored inside the timeline's data object (alongside tasks)
+ * so they are fully isolated per-timeline.
+ */
+export const DEFAULT_SETTINGS = {
+  // ── Zoom & Scale ──
+  dayWidth: 40,             // pixels per day (3–80)
+
+  // ── Grid Options ──
+  showWeekends: true,       // show Sat/Sun columns
+  showDependencyLines: true,// show SVG dependency arrows
+  showTodayMarker: true,    // highlight today's column
+  columnBorderStyle: 'solid', // 'solid' | 'dashed' | 'none'
+
+  // ── Task Bar Appearance ──
+  barShape: 'rounded',      // 'rounded' | 'sharp' | 'pill'
+  barHeight: 'normal',      // 'compact' (24px) | 'normal' (32px) | 'comfortable' (42px)
+  labelPosition: 'inside',  // 'inside' | 'above'
+  showDurationLabel: false, // show "5d" label on bar
+
+  // ── Behavior ──
+  defaultDuration: 3,       // days pre-filled in the Add Task form
+  workingDaysMode: false,   // if true: weekends hidden AND skipped in duration count
+  weekStartsOn: 'monday',   // 'monday' | 'sunday'
+  dateDisplayFormat: 'short', // 'short' (Mon 5) | 'medium' (May 5) | 'numeric' (05/05)
+
+  // ── Branding ──
+  timelineEmoji: '📋',
+  titleFont: 'Inter',
+  headerAccentColor: null,  // null = use theme default
+};
+
 // ─── Helpers ─────────────────────────────────────────────────────────
 
 /**
@@ -171,7 +205,14 @@ export function useTimelineIndex() {
 
 function loadData(id) {
   const raw = safeGetItem(`${TL_DATA_PREFIX}${id}`);
-  return raw ? JSON.parse(raw) : { tasks: [] };
+  if (!raw) return { tasks: [], settings: { ...DEFAULT_SETTINGS } };
+  const parsed = JSON.parse(raw);
+  // Merge with DEFAULT_SETTINGS so any new settings fields added in future
+  // versions are automatically available for older saved timelines.
+  return {
+    ...parsed,
+    settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+  };
 }
 
 function saveData(id, data) {
@@ -229,5 +270,17 @@ export function useTimelineData(id) {
     }
   }, [data, loaded, id]);
 
-  return { data, setData, loaded };
+  /**
+   * Update one or more settings fields for this timeline.
+   * Merges the new values into the existing settings object.
+   * Changes are auto-saved by the existing data useEffect above.
+   */
+  const updateSettings = useCallback((updates) => {
+    setData(prev => ({
+      ...prev,
+      settings: { ...prev.settings, ...updates },
+    }));
+  }, []);
+
+  return { data, setData, loaded, updateSettings };
 }
