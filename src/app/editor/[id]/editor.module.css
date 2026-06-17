@@ -132,43 +132,6 @@
   border-radius: var(--radius-md);
 }
 
-/* ── Zoom Slider ── */
-.zoomSliderWrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.zoomSliderIcon {
-  font-size: 0.85rem;
-  opacity: 0.6;
-}
-
-.zoomSlider {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 90px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--surface-border);
-  outline: none;
-  cursor: pointer;
-}
-
-.zoomSlider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--accent);
-  cursor: pointer;
-  transition: transform 0.1s;
-}
-
-.zoomSlider::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
-}
-
 /* ─── Settings Modal ─────────────────────────────────────────────────── */
 
 .settingsOverlay {
@@ -367,6 +330,11 @@
   background: var(--accent);
 }
 
+.toggleDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .toggleThumb {
   position: absolute;
   top: 3px;
@@ -411,4 +379,92 @@
   color: var(--text-primary);
   box-shadow: 0 1px 3px rgba(0,0,0,0.15);
 }
+
+/* ── Premium Cover Headers (Phase 8 Premium) ── */
+.cover_default {
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+}
+
+.cover_aurora {
+  background-color: rgba(13, 17, 23, 0.85);
+  background-image: linear-gradient(135deg, rgba(47, 129, 247, 0.18), rgba(163, 113, 247, 0.18), rgba(247, 120, 186, 0.18));
+  background-size: 200% 200%;
+  animation: auroraFlow 10s ease infinite;
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+}
+
+.cover_cosmic {
+  background-color: rgba(13, 17, 23, 0.85);
+  background-image: radial-gradient(circle at 10% 20%, rgba(163, 113, 247, 0.22), transparent 45%), radial-gradient(circle at 90% 80%, rgba(247, 120, 186, 0.18), transparent 45%);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(163, 113, 247, 0.25);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  box-shadow: 0 0 20px rgba(163, 113, 247, 0.1);
+}
+
+.cover_sunset {
+  background-color: rgba(13, 17, 23, 0.85);
+  background-image: linear-gradient(135deg, rgba(240, 136, 62, 0.18), rgba(247, 120, 186, 0.18));
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(240, 136, 62, 0.22);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+}
+
+.cover_synthwave {
+  background: linear-gradient(180deg, rgba(13, 17, 23, 0.95), rgba(22, 27, 34, 0.95));
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 0, 127, 0.25);
+  border-bottom: 2px solid var(--color-critical, #ff007f);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  box-shadow: 0 4px 20px rgba(255, 0, 127, 0.12);
+}
+
+@keyframes auroraFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Ensure high contrast white text for premium dark cover headers */
+.cover_aurora, .cover_cosmic, .cover_sunset, .cover_synthwave {
+  color: #ffffff !important;
+}
+.cover_aurora .editorTitle, .cover_cosmic .editorTitle, .cover_sunset .editorTitle, .cover_synthwave .editorTitle {
+  color: #ffffff !important;
+}
+.cover_aurora .actionBtn, .cover_cosmic .actionBtn, .cover_sunset .actionBtn, .cover_synthwave .actionBtn {
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+.cover_aurora .actionBtn:hover, .cover_cosmic .actionBtn:hover, .cover_sunset .actionBtn:hover, .cover_synthwave .actionBtn:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
+}
+.cover_aurora .zoomBtn, .cover_cosmic .zoomBtn, .cover_sunset .zoomBtn, .cover_synthwave .zoomBtn {
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+.cover_aurora .zoomBtnActive, .cover_cosmic .zoomBtnActive, .cover_sunset .zoomBtnActive, .cover_synthwave .zoomBtnActive {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* Force dark glassmorphic styling for zoom controls wrapper under dark cover headers, ensuring legibility on light theme */
+.cover_aurora .zoomControls,
+.cover_cosmic .zoomControls,
+.cover_sunset .zoomControls,
+.cover_synthwave .zoomControls {
+  background: rgba(0, 0, 0, 0.25) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
 

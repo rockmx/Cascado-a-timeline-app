@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import html2canvas from 'html2canvas';
 import { useTimelineData, useTimelineIndex } from '../../lib/storage';
+import { today, addDays } from '../../lib/utils';
 import TimelineBoard from '../../components/TimelineBoard/TimelineBoard';
 import HelpButton from '../../components/HelpButton/HelpButton';
 import styles from './editor.module.css';
@@ -31,15 +32,20 @@ export default function EditorPage() {
 
   // ── Global theme (persists across all pages) ──
   const [globalTheme, setGlobalTheme] = useState('sleek');
+
+  // Load theme on mount
   useEffect(() => {
     const saved = localStorage.getItem('cascado_global_theme') || 'sleek';
     setGlobalTheme(saved);
+    document.documentElement.setAttribute('data-theme', saved);
   }, []);
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', globalTheme);
-    localStorage.setItem('cascado_global_theme', globalTheme);
-  }, [globalTheme]);
-  const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
+
+  const toggleTheme = () => {
+    const nextTheme = globalTheme === 'sleek' ? 'poppy' : 'sleek';
+    setGlobalTheme(nextTheme);
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    localStorage.setItem('cascado_global_theme', nextTheme);
+  };
 
   // ── Rename ──
   useEffect(() => {
@@ -61,16 +67,15 @@ export default function EditorPage() {
     setIsRenaming(false);
   };
 
-  // ── Zoom: manual slider + quick-jump presets ──
-  // dayWidth comes from the per-timeline settings now
+  // ── Zoom presets ──
+  // dayWidth comes from the per-timeline settings
   const settings = data.settings || {};
   const dayWidth = settings.dayWidth ?? 40;
 
-  const setDayWidth = (val) => updateSettings({ dayWidth: Number(val) });
   const applyZoomPreset = (preset) => {
-    if (preset === 'days')   setDayWidth(40);
-    if (preset === 'weeks')  setDayWidth(12);
-    if (preset === 'months') setDayWidth(4);
+    if (preset === 'days')   updateSettings({ dayWidth: 40 });
+    if (preset === 'weeks')  updateSettings({ dayWidth: 12 });
+    if (preset === 'months') updateSettings({ dayWidth: 4 });
   };
 
   // ── Snapshot export ──
@@ -113,7 +118,7 @@ export default function EditorPage() {
     <div className={styles.editor}>
       {/* ── Control Panel ── */}
       <header
-        className={styles.controlPanel}
+        className={`${styles.controlPanel} ${styles[`cover_${settings.coverHeaderTheme || 'default'}`] || ''}`}
         style={headerAccent ? { borderBottom: `2px solid ${headerAccent}` } : undefined}
       >
         <div className={styles.controlLeft}>
@@ -171,20 +176,7 @@ export default function EditorPage() {
             ))}
           </div>
 
-          {/* Manual zoom slider */}
-          <div className={styles.zoomSliderWrap} title={`${dayWidth}px / day`}>
-            <span className={styles.zoomSliderIcon}>🔍</span>
-            <input
-              type="range"
-              min="3"
-              max="80"
-              step="1"
-              value={dayWidth}
-              onChange={(e) => setDayWidth(e.target.value)}
-              className={styles.zoomSlider}
-              aria-label="Timeline zoom level"
-            />
-          </div>
+
 
           <button className={styles.actionBtn} onClick={toggleTheme}>
             Switch Theme
@@ -272,14 +264,35 @@ function SettingsModal({ settings, onChange, onClose }) {
           {tab === 'appearance' && (
             <div className={styles.settingsSection}>
               <SettingsLabel>Timeline Icon</SettingsLabel>
-              <input
-                className={styles.settingsInput}
-                type="text"
-                value={s.timelineEmoji || '📋'}
-                onChange={e => set('timelineEmoji', e.target.value)}
-                maxLength={2}
-                style={{ width: 60, textAlign: 'center', fontSize: '1.4rem' }}
-              />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+                {['📋', '🚀', '📈', '🎨', '💻', '📅', '🎯', '💡', '🛠️', '🏗️', '🧪', '🌟', '🔥', '📊', '🏆'].map(emoji => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => set('timelineEmoji', emoji)}
+                    style={{
+                      fontSize: '1.3rem',
+                      padding: '4px',
+                      background: (s.timelineEmoji || '📋') === emoji ? 'var(--accent)' : 'var(--surface-secondary)',
+                      border: '1px solid var(--surface-border)',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      width: '38px',
+                      height: '38px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'all 0.15s ease',
+                      boxShadow: (s.timelineEmoji || '📋') === emoji ? '0 0 8px var(--accent)' : 'none',
+                      color: 'inherit'
+                    }}
+                    title={`Select ${emoji}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+
 
               <SettingsLabel>Title Font</SettingsLabel>
               <select
@@ -302,6 +315,23 @@ function SettingsModal({ settings, onChange, onClose }) {
                 />
                 <button className={styles.clearBtn} onClick={() => set('headerAccentColor', null)}>Clear</button>
               </div>
+
+              <SettingsLabel>Cover Header Theme</SettingsLabel>
+              <select
+                className={styles.settingsSelect}
+                value={s.coverHeaderTheme || 'default'}
+                onChange={e => set('coverHeaderTheme', e.target.value)}
+              >
+                {[
+                  { value: 'default', label: 'Default Glass' },
+                  { value: 'aurora', label: 'Mesh Aurora Glow' },
+                  { value: 'cosmic', label: 'Deep Cosmic Nebula' },
+                  { value: 'sunset', label: 'Warm Sunset' },
+                  { value: 'synthwave', label: 'Synthwave Grid' }
+                ].map(t => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </select>
 
               <div className={styles.divider} />
 
@@ -347,13 +377,24 @@ function SettingsModal({ settings, onChange, onClose }) {
           {tab === 'grid' && (
             <div className={styles.settingsSection}>
               <SettingsRow label="Show weekends">
-                <Toggle checked={s.showWeekends !== false} onChange={v => set('showWeekends', v)} />
+                <Toggle checked={s.showWeekends !== false} onChange={v => {
+                  set('showWeekends', v);
+                  if (!v) {
+                    set('workingDaysMode', true);
+                  }
+                }} />
               </SettingsRow>
               <SettingsRow label="Show dependency lines">
                 <Toggle checked={s.showDependencyLines !== false} onChange={v => set('showDependencyLines', v)} />
               </SettingsRow>
+              <SettingsRow label="Highlight critical path">
+                <Toggle checked={s.highlightCriticalPath} onChange={v => set('highlightCriticalPath', v)} />
+              </SettingsRow>
               <SettingsRow label="Show today marker">
                 <Toggle checked={s.showTodayMarker !== false} onChange={v => set('showTodayMarker', v)} />
+              </SettingsRow>
+              <SettingsRow label="Auto-stretch to fill workspace">
+                <Toggle checked={s.autoStretchTimeline !== false} onChange={v => set('autoStretchTimeline', v)} />
               </SettingsRow>
 
               <SettingsLabel>Column Border Style</SettingsLabel>
@@ -366,6 +407,65 @@ function SettingsModal({ settings, onChange, onClose }) {
                 ]}
                 onChange={v => set('columnBorderStyle', v)}
               />
+
+              <SettingsLabel>Canvas Background</SettingsLabel>
+              <ToggleGroup
+                value={s.canvasBackground || 'none'}
+                options={[
+                  { value: 'none', label: 'None' },
+                  { value: 'dots', label: 'Dots' },
+                  { value: 'grid', label: 'Grid' },
+                ]}
+                onChange={v => set('canvasBackground', v)}
+              />
+
+              <SettingsLabel>Dependency Style</SettingsLabel>
+              <ToggleGroup
+                value={s.dependencyStyle || 'curved'}
+                options={[
+                  { value: 'curved', label: 'Curved' },
+                  { value: 'straight', label: 'Straight' },
+                  { value: 'right-angle', label: 'Right Angle' },
+                ]}
+                onChange={v => set('dependencyStyle', v)}
+              />
+
+              <div className={styles.divider} />
+
+              <SettingsRow label="Custom canvas bounds">
+                <Toggle checked={s.customBoundsEnabled} onChange={v => {
+                  set('customBoundsEnabled', v);
+                  if (v && (!s.customStart || !s.customEnd)) {
+                    set('customStart', today());
+                    set('customEnd', addDays(today(), 14));
+                  }
+                }} />
+              </SettingsRow>
+
+              {s.customBoundsEnabled && (
+                <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
+                  <div style={{ flex: 1 }}>
+                    <SettingsLabel>Start Date</SettingsLabel>
+                    <input
+                      type="date"
+                      className={styles.settingsInput}
+                      style={{ width: '100%' }}
+                      value={s.customStart || ''}
+                      onChange={e => set('customStart', e.target.value)}
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <SettingsLabel>End Date</SettingsLabel>
+                    <input
+                      type="date"
+                      className={styles.settingsInput}
+                      style={{ width: '100%' }}
+                      value={s.customEnd || ''}
+                      onChange={e => set('customEnd', e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -382,8 +482,12 @@ function SettingsModal({ settings, onChange, onClose }) {
                 style={{ width: 80 }}
               />
 
-              <SettingsRow label="Working days mode (hide weekends & skip in counts)">
-                <Toggle checked={s.workingDaysMode} onChange={v => set('workingDaysMode', v)} />
+              <SettingsRow label="Exclude weekends from task duration (Working Days)">
+                <Toggle 
+                  checked={s.showWeekends === false ? true : !!s.workingDaysMode} 
+                  disabled={s.showWeekends === false}
+                  onChange={v => set('workingDaysMode', v)} 
+                />
               </SettingsRow>
 
               <SettingsLabel>Week starts on</SettingsLabel>
@@ -429,13 +533,14 @@ function SettingsRow({ label, children }) {
   );
 }
 
-function Toggle({ checked, onChange }) {
+function Toggle({ checked, onChange, disabled }) {
   return (
     <button
-      className={`${styles.toggle} ${checked ? styles.toggleOn : ''}`}
-      onClick={() => onChange(!checked)}
+      className={`${styles.toggle} ${checked ? styles.toggleOn : ''} ${disabled ? styles.toggleDisabled : ''}`}
+      onClick={() => !disabled && onChange(!checked)}
       aria-pressed={checked}
       role="switch"
+      disabled={disabled}
     >
       <span className={styles.toggleThumb} />
     </button>

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTimelineIndex } from './lib/storage';
+import { TEMPLATES } from './lib/templates';
 import EmptyState from './components/EmptyState/EmptyState';
 import TimelineCard from './components/TimelineCard/TimelineCard';
 import HelpButton from './components/HelpButton/HelpButton';
@@ -19,28 +20,46 @@ export default function DashboardPage() {
   useEffect(() => {
     const saved = localStorage.getItem('cascado_global_theme') || 'sleek';
     setGlobalTheme(saved);
+    document.documentElement.setAttribute('data-theme', saved);
   }, []);
 
-  // Sync theme to document element
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', globalTheme);
-    localStorage.setItem('cascado_global_theme', globalTheme);
-  }, [globalTheme]);
+  const toggleTheme = () => {
+    const nextTheme = globalTheme === 'sleek' ? 'poppy' : 'sleek';
+    setGlobalTheme(nextTheme);
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    localStorage.setItem('cascado_global_theme', nextTheme);
+  };
 
-  const toggleTheme = () => setGlobalTheme(t => t === 'sleek' ? 'poppy' : 'sleek');
-
-  const handleCreate = (method) => {
-    if (method === 'ai') {
-      alert('AI Generation is coming soon! We are currently finalizing the AI engine.');
-      return;
-    }
-    
-    // We'll create it with a default name, and they can rename it in the editor
+  // ── Create from scratch ──
+  const handleCreateBlank = () => {
     const id = createTimeline('Untitled Timeline');
     if (id) {
       router.push(`/editor/${id}`);
     }
     setShowChoice(false);
+  };
+
+  // ── Create from template ──
+  const handleCreateFromTemplate = (template) => {
+    const tasks = template.generateTasks();
+    const initialData = {
+      tasks,
+      settings: template.settings,
+    };
+    const id = createTimeline(template.name, 'sleek', initialData);
+    if (id) {
+      router.push(`/editor/${id}`);
+    }
+    setShowChoice(false);
+  };
+
+  // Legacy handler for EmptyState component
+  const handleCreate = (method) => {
+    if (method === 'ai') {
+      alert('AI Generation is coming soon! We are currently finalizing the AI engine.');
+      return;
+    }
+    setShowChoice(true);
   };
 
   const handleDelete = () => {
@@ -121,23 +140,73 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Choice modal for returning users */}
+      {/* ── Template Selection Modal ── */}
       {showChoice && (
         <div className={styles.overlay} onClick={() => setShowChoice(false)}>
-          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.choiceTitle}>New Timeline</div>
-            <div className={styles.choiceRow}>
-              <button className={styles.choiceCard} onClick={() => handleCreate('scratch')}>
-                <span className={styles.choiceIcon}>📋</span>
-                <span className={styles.choiceLabel}>From Scratch</span>
-                <span className={styles.choiceDesc}>Build manually</span>
+          <div className={styles.templateModal} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.templateHeader}>
+              <h2 className={styles.templateTitle}>Create New Timeline</h2>
+              <p className={styles.templateSubtitle}>Start from a template or build from scratch</p>
+            </div>
+
+            <div className={styles.templateGrid}>
+              {/* Blank / From Scratch card */}
+              <button className={styles.templateCard} onClick={handleCreateBlank}>
+                <div className={styles.templateCardAccent} style={{ background: 'var(--surface-border)' }} />
+                <div className={styles.templateCardBody}>
+                  <span className={styles.templateEmoji}>📋</span>
+                  <span className={styles.templateName}>Blank Timeline</span>
+                  <span className={styles.templateDesc}>Start with an empty canvas and build manually</span>
+                  <div className={styles.templateTags}>
+                    <span className={styles.templateTag}>Empty</span>
+                    <span className={styles.templateTag}>Customizable</span>
+                  </div>
+                </div>
               </button>
-              <button className={styles.choiceCard} onClick={() => handleCreate('ai')}>
-                <span className={styles.choiceIcon}>✨</span>
-                <span className={styles.choiceLabel}>Paste Brief</span>
-                <span className={styles.choiceDesc}>Coming Soon</span>
+
+              {/* Template cards */}
+              {TEMPLATES.map(template => (
+                <button
+                  key={template.id}
+                  className={styles.templateCard}
+                  onClick={() => handleCreateFromTemplate(template)}
+                >
+                  <div
+                    className={styles.templateCardAccent}
+                    style={{ background: `linear-gradient(135deg, ${template.accentColor}, ${template.accentColor}88)` }}
+                  />
+                  <div className={styles.templateCardBody}>
+                    <span className={styles.templateEmoji}>{template.emoji}</span>
+                    <span className={styles.templateName}>{template.name}</span>
+                    <span className={styles.templateDesc}>{template.description}</span>
+                    <div className={styles.templateTags}>
+                      {template.tags.map(tag => (
+                        <span key={tag} className={styles.templateTag}>{tag}</span>
+                      ))}
+                    </div>
+                  </div>
+                </button>
+              ))}
+
+              {/* AI card (coming soon) */}
+              <button className={`${styles.templateCard} ${styles.templateCardDisabled}`} onClick={() => {
+                alert('AI Generation is coming soon! We are currently finalizing the AI engine.');
+              }}>
+                <div className={styles.templateCardAccent} style={{ background: 'linear-gradient(135deg, #d29922, #f0883e)' }} />
+                <div className={styles.templateCardBody}>
+                  <span className={styles.templateEmoji}>✨</span>
+                  <span className={styles.templateName}>AI from Brief</span>
+                  <span className={styles.templateDesc}>Paste a project brief and let AI generate your timeline</span>
+                  <div className={styles.templateTags}>
+                    <span className={styles.templateTag}>Coming Soon</span>
+                  </div>
+                </div>
               </button>
             </div>
+
+            <button className={styles.templateClose} onClick={() => setShowChoice(false)} aria-label="Close">
+              ✕
+            </button>
           </div>
         </div>
       )}

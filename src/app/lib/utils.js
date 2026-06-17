@@ -58,23 +58,44 @@ export function getTaskColor(index) {
  * Format a date to YYYY-MM-DD string.
  */
 export function formatDate(date) {
-  return date.toISOString().split('T')[0];
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 /**
- * Get today's date as YYYY-MM-DD.
+ * Get today's date as YYYY-MM-DD in local time.
  */
 export function today() {
   return formatDate(new Date());
 }
 
 /**
+ * Parse a YYYY-MM-DD date string as a UTC Date object.
+ */
+export function parseUTCDate(dateStr) {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+/**
+ * Format a Date object using UTC components to a YYYY-MM-DD string.
+ */
+export function formatUTCDate(date) {
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
  * Add days to a date string, return new YYYY-MM-DD string.
  */
 export function addDays(dateStr, days) {
-  const date = new Date(dateStr);
-  date.setDate(date.getDate() + days);
-  return formatDate(date);
+  const date = parseUTCDate(dateStr);
+  date.setUTCDate(date.getUTCDate() + days);
+  return formatUTCDate(date);
 }
 
 /**
@@ -82,17 +103,58 @@ export function addDays(dateStr, days) {
  * A positive result means dateB is after dateA.
  */
 export function daysBetween(dateA, dateB) {
-  const a = new Date(dateA);
-  const b = new Date(dateB);
+  const a = parseUTCDate(dateA);
+  const b = parseUTCDate(dateB);
   return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
+
+/**
+ * Add working days (skipping Sat/Sun) to a date string, return new YYYY-MM-DD string.
+ */
+export function addWorkingDays(dateStr, days) {
+  const date = parseUTCDate(dateStr);
+  let added = 0;
+  while (added < days) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const dayOfWeek = date.getUTCDay();
+    // Skip Saturday (6) and Sunday (0)
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      added++;
+    }
+  }
+  return formatUTCDate(date);
+}
+
+/**
+ * Calculate the number of working days (skipping Sat/Sun) between two date strings.
+ */
+export function workingDaysBetween(dateA, dateB) {
+  const start = parseUTCDate(dateA);
+  const end = parseUTCDate(dateB);
+  let count = 0;
+  
+  // If start date is after end date, return negative working days
+  const isNegative = end < start;
+  const a = isNegative ? parseUTCDate(dateB) : parseUTCDate(dateA);
+  const b = isNegative ? parseUTCDate(dateA) : parseUTCDate(dateB);
+  
+  const curr = new Date(a);
+  while (curr < b) {
+    const dayOfWeek = curr.getUTCDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      count++;
+    }
+    curr.setUTCDate(curr.getUTCDate() + 1);
+  }
+  
+  return isNegative ? -count : count;
+}
+
 /**
  * Check if a YYYY-MM-DD date string is a weekend (Sat or Sun).
  */
 export function isWeekend(dateStr) {
-  // Use UTC components to avoid timezone shift issues with YYYY-MM-DD strings
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  const dayOfWeek = date.getDay();
+  const date = parseUTCDate(dateStr);
+  const dayOfWeek = date.getUTCDay();
   return dayOfWeek === 0 || dayOfWeek === 6;
 }

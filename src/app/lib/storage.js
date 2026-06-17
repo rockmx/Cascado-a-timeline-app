@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   showDependencyLines: true,// show SVG dependency arrows
   showTodayMarker: true,    // highlight today's column
   columnBorderStyle: 'solid', // 'solid' | 'dashed' | 'none'
+  autoStretchTimeline: true, // Auto-stretch timeline to fill workspace width
 
   // ── Task Bar Appearance ──
   barShape: 'rounded',      // 'rounded' | 'sharp' | 'pill'
@@ -34,11 +35,21 @@ export const DEFAULT_SETTINGS = {
   weekStartsOn: 'monday',   // 'monday' | 'sunday'
   dateDisplayFormat: 'short', // 'short' (Mon 5) | 'medium' (May 5) | 'numeric' (05/05)
 
-  // ── Branding ──
+  // ── Branding & Styling ──
   timelineEmoji: '📋',
   titleFont: 'Inter',
   headerAccentColor: null,  // null = use theme default
+  canvasBackground: 'none', // 'none' | 'dots' | 'grid'
+  dependencyStyle: 'curved',// 'curved' | 'straight' | 'right-angle'
+
+  // ── Advanced Customizations (Phase 8 Premium) ──
+  customBoundsEnabled: false,
+  customStart: null,
+  customEnd: null,
+  highlightCriticalPath: false,
+  coverHeaderTheme: 'default',
 };
+
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
@@ -134,14 +145,17 @@ export function useTimelineIndex() {
     saveIndex(timelines);
   }, [timelines, loaded]);
 
-  /** Create a new empty timeline and return its ID. */
-  const createTimeline = useCallback((name, theme = 'sleek') => {
+  /** Create a new timeline and return its ID. Optionally pass initialData { tasks, settings } for templates. */
+  const createTimeline = useCallback((name, theme = 'sleek', initialData = null) => {
     const id = generateId();
-    const meta = { id, name, lastEdited: now(), theme, taskCount: 0 };
-    const emptyData = { tasks: [] };
+    const data = initialData
+      ? { tasks: initialData.tasks || [], settings: { ...DEFAULT_SETTINGS, ...(initialData.settings || {}) } }
+      : { tasks: [] };
+    const taskCount = data.tasks ? data.tasks.length : 0;
+    const meta = { id, name, lastEdited: now(), theme, taskCount };
 
-    // Try to save the empty data file for this timeline
-    if (!safeSetItem(`${TL_DATA_PREFIX}${id}`, JSON.stringify(emptyData))) {
+    // Try to save the data file for this timeline
+    if (!safeSetItem(`${TL_DATA_PREFIX}${id}`, JSON.stringify(data))) {
       return ''; // Storage is full — abort
     }
 

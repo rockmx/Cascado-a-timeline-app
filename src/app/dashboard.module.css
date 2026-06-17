@@ -155,32 +155,145 @@
 }
 .modalDelete:hover { opacity: 0.9; }
 
-/* ── Choice Modal ── */
-.choiceTitle { font-size: 1.05rem; font-weight: 600; text-align: center; margin-bottom: 16px; }
+/* ── Template Selection Modal ── */
+.templateModal {
+  position: relative;
+  background: var(--bg-secondary);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+  max-width: 720px;
+  width: 94%;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  animation: slideModal 0.25s ease;
+}
 
-.choiceRow { display: flex; gap: 14px; }
+.templateHeader {
+  text-align: center;
+  margin-bottom: 24px;
+}
 
-.choiceCard {
-  flex: 1;
+.templateTitle {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0 0 4px 0;
+}
+
+.templateSubtitle {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.templateCard {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 22px 14px;
+  align-items: stretch;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: transform var(--transition), border-color var(--transition);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-align: left;
+  padding: 0;
+}
+
+.templateCard:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.templateCard:active {
+  transform: translateY(-1px);
+}
+
+.templateCardAccent {
+  height: 6px;
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.templateCardBody {
+  padding: 16px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.templateEmoji {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.templateName {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.templateDesc {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  flex: 1;
+}
+
+.templateTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.templateTag {
+  font-size: 0.65rem;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+.templateCardDisabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.templateCardDisabled:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--glass-border);
+}
+
+.templateClose {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s, color 0.15s;
+  line-height: 1;
+}
+.templateClose:hover {
+  background: var(--surface);
   color: var(--text-primary);
 }
 
-.choiceCard:hover {
-  transform: translateY(-2px);
-  border-color: var(--accent);
-}
-
-.choiceIcon { font-size: 1.6rem; }
-.choiceLabel { font-size: 0.88rem; font-weight: 600; }
-.choiceDesc { font-size: 0.75rem; color: var(--text-secondary); }

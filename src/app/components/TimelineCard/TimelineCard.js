@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { timeAgo, TASK_COLORS } from '../../lib/utils';
+import { timeAgo, TASK_COLORS, parseUTCDate } from '../../lib/utils';
 import { safeGetItem } from '../../lib/storage';
 import styles from './TimelineCard.module.css';
 
@@ -76,7 +76,7 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
     // This will be the "0%" left edge of our window.
     let minTime = Infinity;
     tasks.forEach(t => {
-      const start = new Date(t.startDate).getTime();
+      const start = parseUTCDate(t.startDate).getTime();
       if (start < minTime) minTime = start;
     });
 
@@ -86,7 +86,7 @@ export default function TimelineCard({ timeline, onRename, onDuplicate, onDelete
 
     // Step 3: Map each task to a CSS percentage layout
     return tasks.map((t, i) => {
-      const start = new Date(t.startDate).getTime();
+      const start = parseUTCDate(t.startDate).getTime();
       const durationMs = t.duration * 24 * 60 * 60 * 1000;
       
       // Calculate how far from the very beginning this task starts, as a percentage of 30 days.
