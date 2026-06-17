@@ -73,3 +73,12 @@ You can run the built bundle locally using:
 ```bash
 npm run start
 ```
+
+---
+
+## 🤖 AI Assistant Configuration
+
+This repository includes system configuration files designed for AI coding assistants:
+- **`AGENTS.md`**: Contains framework context and version-specific constraints to help AI agents navigate API standards and structure.
+- **`CLAUDE.md`**: Outlines guidelines, command definitions, and project coding style rules for development agents.
+
